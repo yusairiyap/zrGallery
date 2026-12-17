@@ -58,6 +58,28 @@ jobs:
       - name: Unit and widget tests
         run: flutter test
 
+      # The NDK that Flutter needs isn't on the runner image, and its 700 MB
+      # download sometimes arrives broken ("Error reading Zip content").
+      # Keep it in the cache, and retry the download when it isn't cached.
+      - name: Cache Android NDK
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/ndk/28.2.13676358
+          key: ndk-${{ runner.os }}-28.2.13676358
+
+      - name: Install Android NDK (with retries)
+        run: |
+          NDK=28.2.13676358
+          if [ ! -f "$ANDROID_HOME/ndk/$NDK/source.properties" ]; then
+            for i in 1 2 3; do
+              yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null && break
+              echo "NDK download failed (try $i), retrying"
+              rm -rf "$ANDROID_HOME/ndk/$NDK"
+              sleep 15
+            done
+          fi
+          test -f "$ANDROID_HOME/ndk/$NDK/source.properties"
+
       - name: Set up release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
