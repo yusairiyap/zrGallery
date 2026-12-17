@@ -205,6 +205,24 @@ class LoopingVideo extends StatefulWidget {
 class _LoopingVideoState extends State<LoopingVideo> {
   VideoPlayerController? _controller;
   bool _ended = false;
+  bool _visible = true;
+
+  /// Plays only while this video can be seen: not on a hidden tab
+  /// (TickerMode off) and not under another page, sheet or the viewer.
+  /// A video that keeps decoding off screen keeps the GPU and the
+  /// decoder busy and drains the battery.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    if (visible == _visible) return;
+    _visible = visible;
+    final c = _controller;
+    if (c == null || _ended) return;
+    visible ? c.play() : c.pause();
+  }
 
   @override
   void initState() {
@@ -232,7 +250,7 @@ class _LoopingVideoState extends State<LoopingVideo> {
     await controller.setLooping(widget.loop);
     await controller.setVolume(widget.muted ? 0 : 1);
     controller.addListener(_tick);
-    await controller.play();
+    if (_visible) await controller.play();
     setState(() => _controller = controller);
   }
 
@@ -294,7 +312,7 @@ class _LoopingVideoState extends State<LoopingVideo> {
 
 /// Shows a photo, or a looping video, by asset id. Used for folder
 /// backgrounds and collage tiles.
-class AssetFill extends StatelessWidget {
+class AssetFill extends StatefulWidget {
   const AssetFill({
     super.key,
     required this.assetId,
@@ -309,9 +327,27 @@ class AssetFill extends StatelessWidget {
   final int size;
 
   @override
+  State<AssetFill> createState() => _AssetFillState();
+}
+
+class _AssetFillState extends State<AssetFill> {
+  // Looked up once, not on every rebuild of the parent.
+  late Future<AssetEntity?> _asset = MediaRepository.instance.byId(
+    widget.assetId,
+  );
+
+  @override
+  void didUpdateWidget(AssetFill old) {
+    super.didUpdateWidget(old);
+    if (old.assetId != widget.assetId) {
+      _asset = MediaRepository.instance.byId(widget.assetId);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<AssetEntity?>(
-      future: MediaRepository.instance.byId(assetId),
+      future: _asset,
       builder: (context, snap) {
         final asset = snap.data;
         if (asset == null) {
@@ -327,10 +363,13 @@ class AssetFill extends StatelessWidget {
                 )
               : const Shimmer(radius: 0);
         }
-        if (asset.type == AssetType.video && animateVideo) {
-          return LoopingVideo(asset: asset, muted: muted);
+        if (asset.type == AssetType.video && widget.animateVideo) {
+          return LoopingVideo(asset: asset, muted: widget.muted);
         }
-        return SoftImage(image: thumbProvider(asset, size: size), radius: 0);
+        return SoftImage(
+          image: thumbProvider(asset, size: widget.size),
+          radius: 0,
+        );
       },
     );
   }

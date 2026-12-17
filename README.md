@@ -95,10 +95,11 @@ pushes to `main`, and by hand from the Actions tab ("Run workflow").
 
 Artifacts are kept for 30 days.
 
-### Optional release signing
+### Release signing
 
-Without secrets the APK is signed with the debug key, which is fine for your own
-devices. To sign with your own key, add these repository secrets, as in pc-ify:
+Without secrets each run signs the APK with a fresh debug key, so a new build
+won't install over the last one ("App not installed"). Add these repository
+secrets, as in pc-ify, and every build is signed with the same key:
 
 - `ANDROID_KEYSTORE_BASE64` (the `.jks` file, base64 encoded)
 - `ANDROID_KEYSTORE_PASSWORD`

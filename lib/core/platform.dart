@@ -10,6 +10,14 @@ class ScreenControl {
       await _channel.invokeMethod('keepOn', on);
     } catch (_) {}
   }
+
+  /// Asks for the screen's fastest refresh rate (on) or leaves it to the
+  /// system (off, saves battery).
+  static Future<void> highRefresh(bool on) async {
+    try {
+      await _channel.invokeMethod('highRefresh', on);
+    } catch (_) {}
+  }
 }
 
 String formatDuration(Duration d) {

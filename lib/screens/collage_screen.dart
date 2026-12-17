@@ -104,6 +104,51 @@ class _CollageScreenState extends State<CollageScreen> {
     });
   }
 
+  /// Hides the bars at once and keeps them hidden until the next tap.
+  void _hideBars() {
+    _idle?.cancel();
+    if (!_bars) return;
+    setState(() => _bars = false);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  // A quick touch on the collage (not a drag or pinch) toggles the bars.
+  final Map<int, Offset> _downs = {};
+  bool _wasGesture = false;
+  DateTime _downAt = DateTime.now();
+
+  void _canvasDown(PointerDownEvent e) {
+    if (_downs.isEmpty) {
+      _wasGesture = false;
+      _downAt = DateTime.now();
+    } else {
+      _wasGesture = true; // second finger: a pinch, not a tap
+    }
+    _downs[e.pointer] = e.position;
+  }
+
+  void _canvasMove(PointerMoveEvent e) {
+    final start = _downs[e.pointer];
+    if (start != null && (e.position - start).distance > 12) {
+      _wasGesture = true;
+    }
+  }
+
+  void _canvasUp(PointerUpEvent e) {
+    _downs.remove(e.pointer);
+    if (_downs.isNotEmpty || _wasGesture || _root == null) return;
+    if (DateTime.now().difference(_downAt) >
+        const Duration(milliseconds: 350)) {
+      return;
+    }
+    _bars ? _hideBars() : _poke();
+  }
+
+  void _canvasCancel(PointerCancelEvent e) {
+    _downs.remove(e.pointer);
+    _wasGesture = true;
+  }
+
   Axis get _rootAxis {
     final size = MediaQuery.sizeOf(context);
     final aspect = _style.aspect == 0
@@ -477,9 +522,12 @@ class _CollageScreenState extends State<CollageScreen> {
 
     const fade = Duration(milliseconds: 320);
     final bars = _bars || root == null;
+    // Any touch while the bars are up keeps them up a little longer.
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _poke(),
+      onPointerDown: (_) {
+        if (_bars) _poke();
+      },
       child: Scaffold(
         body: Stack(
           fit: StackFit.expand,
@@ -499,7 +547,14 @@ class _CollageScreenState extends State<CollageScreen> {
                       padding.bottom + 96,
                     )
                   : EdgeInsets.zero,
-              child: canvas,
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: _canvasDown,
+                onPointerMove: _canvasMove,
+                onPointerUp: _canvasUp,
+                onPointerCancel: _canvasCancel,
+                child: canvas,
+              ),
             ),
             // Soft shade under the top bar so it reads on any photo.
             IgnorePointer(

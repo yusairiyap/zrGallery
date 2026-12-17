@@ -10,6 +10,10 @@ import io.flutter.plugin.common.MethodChannel
 // FlutterFragmentActivity (not FlutterActivity) is required by local_auth,
 // which shows the fingerprint dialog for the vault.
 class MainActivity : FlutterFragmentActivity() {
+    // Set from Settings > High refresh rate. Off lets the screen fall back
+    // to the system's own choice, which saves battery on 120 Hz panels.
+    private var highRefresh = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferHighRefreshRate()
@@ -37,9 +41,10 @@ class MainActivity : FlutterFragmentActivity() {
                     it.physicalHeight == current.physicalHeight
             }
             .maxByOrNull { it.refreshRate } ?: return
+        val wanted = if (highRefresh) best.modeId else 0
         val params = window.attributes
-        if (params.preferredDisplayModeId != best.modeId) {
-            params.preferredDisplayModeId = best.modeId
+        if (params.preferredDisplayModeId != wanted) {
+            params.preferredDisplayModeId = wanted
             window.attributes = params
         }
     }
@@ -56,6 +61,11 @@ class MainActivity : FlutterFragmentActivity() {
                         } else {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         }
+                        result.success(null)
+                    }
+                    "highRefresh" -> {
+                        highRefresh = call.arguments == true
+                        preferHighRefreshRate()
                         result.success(null)
                     }
                     else -> result.notImplemented()

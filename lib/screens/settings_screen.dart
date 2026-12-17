@@ -222,6 +222,15 @@ class SettingsScreen extends StatelessWidget {
                 onChanged: (v) => s.setColumns(v.round()),
               ),
             ),
+            SwitchListTile(
+              secondary: const Icon(Icons.speed_rounded),
+              title: const Text('High refresh rate'),
+              subtitle: const Text(
+                'Smoother at 90 to 144 Hz, uses more battery',
+              ),
+              value: s.highRefresh,
+              onChanged: s.setHighRefresh,
+            ),
           ],
         ),
         _Section(

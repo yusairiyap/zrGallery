@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/platform.dart';
 import '../models/collage.dart';
 import '../models/custom_album.dart';
 
@@ -19,6 +20,7 @@ class AppSettings extends ChangeNotifier {
   int columns = 3;
   double slideSeconds = 4;
   bool kenBurns = true;
+  bool highRefresh = true;
   String? musicId;
   String? musicTitle;
 
@@ -53,6 +55,8 @@ class AppSettings extends ChangeNotifier {
     columns = _prefs.getInt('columns') ?? 3;
     slideSeconds = _prefs.getDouble('slideSeconds') ?? 4;
     kenBurns = _prefs.getBool('kenBurns') ?? true;
+    highRefresh = _prefs.getBool('highRefresh') ?? true;
+    ScreenControl.highRefresh(highRefresh);
     musicId = _prefs.getString('musicId');
     musicTitle = _prefs.getString('musicTitle');
     backgrounds = Map<String, String>.from(
@@ -117,6 +121,13 @@ class AppSettings extends ChangeNotifier {
   void setSlideSeconds(double value) {
     slideSeconds = value;
     _prefs.setDouble('slideSeconds', value);
+    _changed();
+  }
+
+  void setHighRefresh(bool value) {
+    highRefresh = value;
+    _prefs.setBool('highRefresh', value);
+    ScreenControl.highRefresh(value);
     _changed();
   }
 
@@ -361,6 +372,7 @@ class AppSettings extends ChangeNotifier {
     'columns',
     'slideSeconds',
     'kenBurns',
+    'highRefresh',
     'musicId',
     'musicTitle',
     'backgrounds',

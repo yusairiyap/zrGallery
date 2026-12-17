@@ -82,26 +82,18 @@ class SoftImage extends StatelessWidget {
       height: double.infinity,
       frameBuilder: (context, child, frame, sync) {
         if (sync) return child;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            AnimatedOpacity(
-              opacity: frame == null ? 1 : 0,
-              duration: const Duration(milliseconds: 300),
-              child: Shimmer(radius: radius),
-            ),
-            AnimatedOpacity(
-              opacity: frame == null ? 0 : 1,
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOut,
-              child: AnimatedScale(
-                scale: frame == null ? 1.04 : 1,
-                duration: const Duration(milliseconds: 420),
-                curve: Curves.easeOutCubic,
-                child: child,
-              ),
-            ),
-          ],
+        // Once the picture is in, the shimmer leaves the tree so its
+        // animation stops; a still grid then draws no frames at all.
+        if (frame == null) return Shimmer(radius: radius);
+        return TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, child) => Opacity(
+            opacity: t,
+            child: Transform.scale(scale: 1.04 - 0.04 * t, child: child),
+          ),
+          child: child,
         );
       },
       errorBuilder: (_, _, _) => ColoredBox(

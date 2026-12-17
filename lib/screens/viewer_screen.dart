@@ -398,100 +398,113 @@ class _TopBar extends StatelessWidget {
     final info = TextStyle(color: muted, fontSize: 12.5);
 
     Widget chip(IconData icon, String text) => Padding(
-      padding: const EdgeInsets.only(right: 12),
+      padding: const EdgeInsets.only(left: 12),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 14, color: muted),
           const SizedBox(width: 4),
-          Text(text, style: info),
+          Text(text, style: info, maxLines: 1),
         ],
       ),
     );
 
+    // Details sit at the right end of the same row as the title, so the
+    // bar is as tall as the round buttons beside it. On a narrow screen
+    // the less useful ones drop off first.
+    final details = <(double, Widget)>[
+      (110, chip(Icons.calendar_today_rounded, date)),
+      (66, chip(Icons.schedule_rounded, time)),
+      if (isVideo)
+        (
+          70,
+          chip(
+            Icons.timer_outlined,
+            formatDuration(Duration(seconds: asset.duration)),
+          ),
+        ),
+      if (asset.width > 0)
+        (
+          118,
+          chip(
+            Icons.aspect_ratio_rounded,
+            '${asset.orientatedWidth} × ${asset.orientatedHeight}',
+          ),
+        ),
+    ];
+
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         GlassIconButton(icon: Icons.arrow_back_rounded, onPressed: onBack),
         const SizedBox(width: 10),
         Expanded(
           child: Glass(
             radius: 22,
-            padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      isVideo
-                          ? Icons.play_circle_outline_rounded
-                          : Icons.image_outlined,
-                      size: 17,
-                      color: context.accent,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: FutureBuilder<String>(
-                        future: asset.titleAsync,
-                        initialData: asset.title,
-                        builder: (context, snap) => Text(
-                          (snap.data?.isNotEmpty ?? false)
-                              ? snap.data!
-                              : (isVideo ? 'Video' : 'Photo'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.onGlass,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // Keep about 140 px for the title and 64 for the counter.
+                var budget = box.maxWidth - 140 - 64;
+                final shown = <Widget>[];
+                for (final (width, widget) in details) {
+                  if (width > budget) break;
+                  budget -= width;
+                  shown.add(widget);
+                }
+                return SizedBox(
+                  height: 44,
+                  child: Row(
+                    children: [
+                      Icon(
+                        isVideo
+                            ? Icons.play_circle_outline_rounded
+                            : Icons.image_outlined,
+                        size: 17,
+                        color: context.accent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: FutureBuilder<String>(
+                          future: asset.titleAsync,
+                          initialData: asset.title,
+                          builder: (context, snap) => Text(
+                            (snap.data?.isNotEmpty ?? false)
+                                ? snap.data!
+                                : (isVideo ? 'Video' : 'Photo'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.onGlass,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Container(
-                      margin: const EdgeInsets.only(left: 8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.accent.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        position,
-                        style: TextStyle(
-                          color: context.onGlass,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
+                      ...shown,
+                      Container(
+                        margin: const EdgeInsets.only(left: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.accent.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          position,
+                          style: TextStyle(
+                            color: context.onGlass,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      chip(Icons.calendar_today_rounded, date),
-                      chip(Icons.schedule_rounded, time),
-                      if (asset.width > 0)
-                        chip(
-                          Icons.aspect_ratio_rounded,
-                          '${asset.orientatedWidth} × ${asset.orientatedHeight}',
-                        ),
-                      if (isVideo)
-                        chip(
-                          Icons.timer_outlined,
-                          formatDuration(Duration(seconds: asset.duration)),
-                        ),
                     ],
                   ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ),
