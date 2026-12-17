@@ -1,1 +1,118 @@
 # zrGallery
+
+A customizable photo and video gallery for Android, written in Flutter, with a
+glass look in both light and dark mode and a floating glass navigation bar.
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| Folder backgrounds | Any folder can use one of its photos or videos as a live background. The folder's accent colour is taken from that background. |
+| Tablet view | At 720 dp and wider the floating nav becomes a side rail. At 980 dp and wider, Albums shows the folder list and the open folder side by side. |
+| Pan and zoom | Pinch, drag and double-tap zoom on photos and on videos. |
+| Live collage | Select several items, then open them as a live collage. Drag the dividers to resize, long-press and drop to swap tiles, zoom inside a tile, add or remove items, shuffle, rotate the layout, and pick aspect ratio, background, spacing and corners. |
+| Collage presets and export | Save a collage as a preset (Collages tab) and export it as a PNG to `Pictures/zrGallery`. Video tiles are exported as their cover frame. |
+| Smart albums | Recent, Videos, Screenshots and Favorites. |
+| Video player | Swipe left or right to seek, swipe up or down on the right for volume and on the left for brightness, double-tap the sides to jump 10 seconds, speed from 0.25x to 3x, loop. |
+| Hidden vault | Hide items or whole folders behind the fingerprint or device lock. The vault locks again when the app goes to the background. |
+| Slideshow | Crossfades with an optional Ken Burns pan, plays videos to the end, and can loop a song from the device. |
+| Grid | Switch between a uniform grid and a masonry grid, and choose the column count. |
+| Theme | System, light or dark. |
+
+The vault hides items inside zrGallery only. The files stay where they are and
+are not encrypted, so other gallery apps can still see them.
+
+## Architecture
+
+```
+lib/
+  main.dart                 App start: loads settings, theme, edge-to-edge, permission gate
+  core/
+    app_theme.dart          Light and dark Material 3 themes, GlassColors helpers
+    layout.dart             Phone / tablet / wide breakpoints and grid columns
+    platform.dart           Keep-screen-on channel, duration formatting
+  data/
+    app_settings.dart       AppSettings (ChangeNotifier, saved with shared_preferences) and AppScope
+    media_repository.dart   MediaRepository over photo_manager, AlbumSource for folders and smart albums
+  models/
+    collage.dart            Collage layout as a binary split tree, style, presets (JSON)
+  widgets/
+    glass.dart              Glass panel, glass icon button, coloured backdrop, toast
+    glass_nav.dart          Floating glass navigation (bottom bar or side rail)
+    media.dart              Thumbnails, grid tiles, looping video, folder background and accent
+    album_card.dart         Folder and smart-album cards
+    zoom_image.dart         Pan and zoom image with double-tap zoom
+    video_page.dart         Video player with gestures, speed and loop
+    collage_view.dart       Live collage layout with draggable dividers and swaps
+  screens/
+    home_shell.dart         Permission screen and the four tabs
+    albums_screen.dart      Folder grid (two panes on wide screens)
+    album_screen.dart       One folder: background, grid, multi-select actions
+    viewer_screen.dart      Full-screen pager for photos and videos
+    collage_screen.dart     Collage editor, presets and export
+    collages_screen.dart    Saved collage presets
+    smart_albums_screen.dart
+    settings_screen.dart
+    vault_screen.dart       Fingerprint-locked hidden items and folders
+    slideshow_screen.dart
+    asset_picker.dart       Picker used to add items to a collage or pick a background
+android/                    Only the files we customise (manifest, MainActivity, styles, Gradle)
+test/                       Collage tree unit tests and a floating-nav widget test
+```
+
+State lives in one `AppSettings` object shared through an `InheritedNotifier`
+(`AppScope`), so there is no extra state-management package. Media comes from
+the device's media store through `photo_manager`, so nothing is copied or uploaded.
+
+## Building in the cloud (GitHub Actions)
+
+The build copies the pc-ify recipe. Only the Android files we change are in the
+repository. On the runner, `flutter create` fills in the rest (Gradle wrapper and
+so on), then the workflow runs `flutter analyze`, `flutter test`, and
+`flutter build apk --release --split-per-abi`.
+
+The workflow (`.github/workflows/build-apk.yml`) runs on every pull request, on
+pushes to `main`, and by hand from the Actions tab ("Run workflow").
+
+### Getting the APK
+
+1. Open the repository's **Actions** tab and pick the latest green **Build APK** run.
+2. Under **Artifacts**, download `zrgallery-arm64-<run number>` (most phones and
+   tablets). Pushes to `main` and manual runs also upload `zrgallery-armv7-<run number>`
+   for older 32-bit devices.
+3. Unzip it to get `app-arm64-v8a-release.apk`, copy it to the device and open it.
+   Android will ask you to allow installs from that app the first time.
+
+Artifacts are kept for 30 days.
+
+### Optional release signing
+
+Without secrets the APK is signed with the debug key, which is fine for your own
+devices. To sign with your own key, add these repository secrets, as in pc-ify:
+
+- `ANDROID_KEYSTORE_BASE64` (the `.jks` file, base64 encoded)
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+An APK signed with one key can't be installed over one signed with another, so
+uninstall the debug build once if you switch.
+
+## Building locally
+
+Needs Flutter 3.50 (stable) and the Android SDK.
+
+```bash
+flutter pub get
+flutter create --org com.zr --project-name zr_gallery --platforms=android .
+flutter analyze
+flutter test
+flutter run            # on a connected device
+flutter build apk --release --split-per-abi
+```
+
+## Permissions
+
+Photos and videos (and, on Android 14+, partial "selected photos" access), music
+for the slideshow song picker, and biometrics for the vault. On Android 9 and
+older it uses the old storage permission instead.
