@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../core/app_theme.dart';
+import '../core/backgrounds.dart';
 import '../data/app_settings.dart';
 import '../data/backup.dart';
 import '../data/media_repository.dart';
 import '../widgets/album_card.dart';
+import '../widgets/color_picker.dart';
 import '../widgets/glass.dart';
 import '../widgets/sheets.dart';
+import 'asset_picker.dart';
 import 'home_shell.dart';
 import 'vault_screen.dart';
 
@@ -204,6 +207,14 @@ class SettingsScreen extends StatelessWidget {
                 onSelectionChanged: (v) => s.setThemeMode(v.first),
               ),
             ),
+            const _AccentPicker(),
+            ListTile(
+              leading: const Icon(Icons.wallpaper_rounded),
+              title: const Text('App background'),
+              subtitle: Text(_backgroundLabel(s.appBackground)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _pickBackground(context),
+            ),
             SwitchListTile(
               secondary: const Icon(Icons.dashboard_rounded),
               title: const Text('Masonry grid'),
@@ -239,6 +250,21 @@ class SettingsScreen extends StatelessWidget {
               ),
               value: s.glassBlur,
               onChanged: s.setGlassBlur,
+            ),
+          ],
+        ),
+        _Section(
+          title: 'Videos',
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.swipe_vertical_rounded),
+              title: const Text('Swipe up or down to close'),
+              subtitle: const Text(
+                'Like photos. Turns off the brightness and volume swipes on '
+                'the sides',
+              ),
+              value: s.videoSwipeCloses,
+              onChanged: s.setVideoSwipeCloses,
             ),
           ],
         ),
@@ -340,6 +366,288 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+String _backgroundLabel(String value) {
+  if (value.startsWith('grad:')) {
+    return presetById(value.substring(5))?.name ?? 'Default glow';
+  }
+  if (value.startsWith('color:')) return 'Plain colour';
+  if (value.startsWith('asset:')) return 'Your photo or video';
+  return 'Default glow';
+}
+
+Future<void> _pickBackground(BuildContext context) async {
+  final settings = AppScope.read(context);
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheet) => _BackgroundSheet(current: settings.appBackground),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice == 'pick-color') {
+    final current = settings.appBackground.startsWith('color:')
+        ? Color(int.tryParse(settings.appBackground.substring(6)) ?? 0)
+        : Theme.of(context).colorScheme.primary;
+    final picked = await pickColor(
+      context,
+      initial: current,
+      title: 'Background colour',
+    );
+    if (picked != null) settings.setAppBackground('color:${picked.toARGB32()}');
+  } else if (choice == 'pick-asset') {
+    final picked = await AssetPicker.pick(
+      context,
+      title: 'Choose a background',
+    );
+    if (picked.isNotEmpty) {
+      settings.setAppBackground('asset:${picked.first.id}');
+    }
+  } else {
+    settings.setAppBackground(choice);
+  }
+}
+
+class _BackgroundSheet extends StatelessWidget {
+  const _BackgroundSheet({required this.current});
+  final String current;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.isDark;
+    Widget tile(String value, String name, Widget swatch) {
+      final selected =
+          current == value ||
+          (value == 'pick-color' && current.startsWith('color:')) ||
+          (value == 'pick-asset' && current.startsWith('asset:'));
+      return GestureDetector(
+        onTap: () => Navigator.pop(context, value),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 92,
+              height: 120,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: selected ? context.accent : Colors.transparent,
+                  width: 2.5,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: swatch,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(name, style: TextStyle(fontSize: 12, color: context.onGlass)),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Glass(
+        strong: true,
+        radius: 28,
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'App background',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: context.onGlass,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 12,
+              children: [
+                tile(
+                  'default',
+                  'Default glow',
+                  const IgnorePointer(child: AppBackdropPreview()),
+                ),
+                for (final p in backgroundPresets)
+                  tile(
+                    'grad:${p.id}',
+                    p.name,
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: p.colors(dark),
+                        ),
+                      ),
+                    ),
+                  ),
+                tile(
+                  'pick-color',
+                  'Plain colour',
+                  ColoredBox(
+                    color: context.onGlass.withValues(alpha: 0.08),
+                    child: Icon(Icons.palette_rounded, color: context.onGlass),
+                  ),
+                ),
+                tile(
+                  'pick-asset',
+                  'Photo or video',
+                  ColoredBox(
+                    color: context.onGlass.withValues(alpha: 0.08),
+                    child: Icon(
+                      Icons.add_photo_alternate_rounded,
+                      color: context.onGlass,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A row of accent colours: Auto, the presets, and a custom one.
+class _AccentPicker extends StatelessWidget {
+  const _AccentPicker();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final current = s.accentColor;
+    final isPreset =
+        current == null || accentPresets.any((c) => c.toARGB32() == current);
+
+    Widget dot({
+      required bool selected,
+      required VoidCallback onTap,
+      Color? color,
+      Gradient? gradient,
+      Widget? child,
+      String? tooltip,
+    }) {
+      return Tooltip(
+        message: tooltip ?? '',
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 38,
+            height: 38,
+            margin: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? context.onGlass : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color,
+                gradient: gradient,
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 0, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.palette_rounded, color: context.onGlassMuted),
+              const SizedBox(width: 16),
+              Text(
+                'Accent colour',
+                style: TextStyle(fontSize: 16, color: context.onGlass),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                dot(
+                  tooltip: 'Auto (follows folder backgrounds)',
+                  selected: current == null,
+                  onTap: () => s.setAccentColor(null),
+                  gradient: const SweepGradient(
+                    colors: [
+                      Color(0xFF7C5CFF),
+                      Color(0xFF00B3C7),
+                      Color(0xFFF2B01E),
+                      Color(0xFFFF4D6A),
+                      Color(0xFF7C5CFF),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                ),
+                for (final c in accentPresets)
+                  dot(
+                    selected: current == c.toARGB32(),
+                    onTap: () => s.setAccentColor(c.toARGB32()),
+                    color: c,
+                  ),
+                dot(
+                  tooltip: 'Custom colour',
+                  selected: !isPreset,
+                  color: isPreset ? null : Color(current),
+                  gradient: isPreset
+                      ? LinearGradient(
+                          colors: [
+                            context.onGlass.withValues(alpha: 0.15),
+                            context.onGlass.withValues(alpha: 0.05),
+                          ],
+                        )
+                      : null,
+                  child: Icon(
+                    Icons.colorize_rounded,
+                    size: 16,
+                    color: isPreset ? context.onGlass : Colors.white,
+                  ),
+                  onTap: () async {
+                    final picked = await pickColor(
+                      context,
+                      initial: Color(current ?? AppTheme.seed.toARGB32()),
+                      title: 'Accent colour',
+                    );
+                    if (picked != null) s.setAccentColor(picked.toARGB32());
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

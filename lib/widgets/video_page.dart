@@ -11,7 +11,7 @@ import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/own_folders.dart';
 import 'glass.dart';
-import 'seek_bar.dart';
+import 'film_scrubber.dart';
 import 'media.dart';
 
 enum _Drag { none, seek, volume, brightness, dismiss }
@@ -273,7 +273,10 @@ class _VideoPageState extends State<VideoPage>
         _drag = _Drag.seek;
       } else {
         final x = _dragStart.dx / size.width;
-        _drag = x > 0.65
+        // With "swipe closes videos" on, any up/down swipe closes it.
+        _drag = AppScope.read(context).videoSwipeCloses
+            ? _Drag.dismiss
+            : x > 0.65
             ? _Drag.volume
             : x < 0.35
             ? _Drag.brightness
@@ -408,6 +411,7 @@ class _VideoPageState extends State<VideoPage>
                 : -220,
             child: _Controls(
               controller: c,
+              assetId: widget.asset.id,
               speed: _speed,
               loop: _loop,
               onPlay: _togglePlay,
@@ -428,9 +432,13 @@ class _VideoPageState extends State<VideoPage>
   }
 }
 
+/// One slim row over the video: play, a film strip of the video's frames
+/// that works as the timeline, the times, a frame snap and a small menu
+/// for speed and loop. It keeps the picture in front.
 class _Controls extends StatelessWidget {
   const _Controls({
     required this.controller,
+    required this.assetId,
     required this.speed,
     required this.loop,
     required this.onPlay,
@@ -441,6 +449,7 @@ class _Controls extends StatelessWidget {
   });
 
   final VideoPlayerController controller;
+  final String assetId;
   final double speed;
   final bool loop;
   final VoidCallback onPlay;
@@ -451,94 +460,153 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final v = controller.value;
-    return Glass(
-      radius: 28,
-      strong: true,
-      padding: const EdgeInsets.fromLTRB(6, 2, 10, 6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
-            child: SleekSeekBar(controller: controller),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton(
-                tooltip: 'Back 10 s',
-                icon: Icon(Icons.replay_10_rounded, color: context.onGlass),
-                onPressed: () =>
-                    controller.seekTo(v.position - const Duration(seconds: 10)),
-              ),
-              IconButton.filled(
-                iconSize: 30,
-                icon: Icon(
-                  v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+    final timeStyle = TextStyle(
+      color: context.onGlass,
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    // The glass sits behind as its own layer, so the frame preview can rise
+    // above the bar without being clipped.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Positioned.fill(
+          child: Glass(radius: 22, strong: true, child: SizedBox.expand()),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 2, 6),
+          child: ValueListenableBuilder<VideoPlayerValue>(
+            valueListenable: controller,
+            builder: (context, v, _) => Row(
+              children: [
+                _RoundButton(
+                  icon: v.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  filled: true,
+                  onTap: onPlay,
                 ),
-                onPressed: onPlay,
-              ),
-              IconButton(
-                tooltip: 'Forward 10 s',
-                icon: Icon(Icons.forward_10_rounded, color: context.onGlass),
-                onPressed: () =>
-                    controller.seekTo(v.position + const Duration(seconds: 10)),
-              ),
-              PopupMenuButton<double>(
-                tooltip: 'Speed',
-                initialValue: speed,
-                onSelected: onSpeed,
-                itemBuilder: (_) => [
-                  for (final s in const [
-                    0.25,
-                    0.5,
-                    0.75,
-                    1.0,
-                    1.25,
-                    1.5,
-                    2.0,
-                    3.0,
-                  ])
-                    PopupMenuItem(value: s, child: Text('${s}x')),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(
-                    '${speed}x',
-                    style: TextStyle(
-                      color: context.onGlass,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                const SizedBox(width: 8),
+                Text(formatDuration(v.position), style: timeStyle),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilmScrubber(controller: controller, assetId: assetId),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Save this frame as a photo',
-                icon: snapping
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: context.onGlass,
+                const SizedBox(width: 8),
+                Text(
+                  '-${formatDuration(v.duration - v.position < Duration.zero ? Duration.zero : v.duration - v.position)}',
+                  style: timeStyle,
+                ),
+                const SizedBox(width: 2),
+                snapping
+                    ? const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       )
-                    : Icon(Icons.photo_camera_rounded, color: context.onGlass),
-                onPressed: snapping ? null : onSnap,
-              ),
-              IconButton(
-                tooltip: 'Loop',
-                icon: Icon(
-                  Icons.repeat_rounded,
-                  color: loop ? context.accent : context.onGlassMuted,
+                    : _RoundButton(
+                        icon: Icons.photo_camera_rounded,
+                        tooltip: 'Save this frame as a photo',
+                        onTap: onSnap,
+                      ),
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 20,
+                    color: context.onGlass,
+                  ),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'loop':
+                        onLoop();
+                      case 'back':
+                        controller.seekTo(
+                          v.position - const Duration(seconds: 10),
+                        );
+                      case 'fwd':
+                        controller.seekTo(
+                          v.position + const Duration(seconds: 10),
+                        );
+                      default:
+                        final s = double.tryParse(value);
+                        if (s != null) onSpeed(s);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'back',
+                      child: ListTile(
+                        leading: Icon(Icons.replay_10_rounded),
+                        title: Text('Back 10 seconds'),
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'fwd',
+                      child: ListTile(
+                        leading: Icon(Icons.forward_10_rounded),
+                        title: Text('Forward 10 seconds'),
+                      ),
+                    ),
+                    CheckedPopupMenuItem(
+                      value: 'loop',
+                      checked: loop,
+                      child: const Text('Loop'),
+                    ),
+                    const PopupMenuDivider(),
+                    for (final s in const [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 3.0])
+                      CheckedPopupMenuItem(
+                        value: '$s',
+                        checked: speed == s,
+                        child: Text('Speed ${s}x'),
+                      ),
+                  ],
                 ),
-                onPressed: onLoop,
-              ),
-            ],
+              ],
+            ),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.onTap,
+    this.filled = false,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool filled;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: filled
+            ? BoxDecoration(color: context.accent, shape: BoxShape.circle)
+            : null,
+        child: Icon(
+          icon,
+          size: filled ? 22 : 20,
+          color: filled ? Colors.white : context.onGlass,
+        ),
       ),
     );
+    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
   }
 }

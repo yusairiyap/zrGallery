@@ -5,6 +5,16 @@ import 'package:material_ui/material_ui.dart';
 class AppTheme {
   static const Color seed = Color(0xFF7C5CFF);
 
+  /// The colour scheme for a chosen accent. A picked colour keeps close to
+  /// what the user chose instead of being toned down.
+  static ColorScheme schemeFor(int? argb, Brightness brightness) => argb == null
+      ? ColorScheme.fromSeed(seedColor: seed, brightness: brightness)
+      : ColorScheme.fromSeed(
+          seedColor: Color(argb),
+          brightness: brightness,
+          dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+        );
+
   static ThemeData light([ColorScheme? scheme]) => _build(
     scheme ??
         ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.light),

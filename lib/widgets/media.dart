@@ -611,7 +611,10 @@ class _FolderAccentState extends State<FolderAccent> {
   @override
   Widget build(BuildContext context) {
     final scheme = _scheme;
-    if (scheme == null) return widget.child;
+    // A colour the user picked in Settings wins over the folder's own.
+    if (scheme == null || AppScope.of(context).accentColor != null) {
+      return widget.child;
+    }
     final base = Theme.of(context);
     return AnimatedTheme(
       data: base.brightness == Brightness.dark

@@ -10,6 +10,7 @@ import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import '../widgets/edge_scroll.dart';
+import '../widgets/file_actions.dart';
 import '../widgets/glass.dart';
 import '../widgets/media.dart';
 import '../widgets/sheets.dart';
@@ -207,6 +208,21 @@ class _AlbumScreenState extends State<AlbumScreen> {
       move ? 'Moved ${ids.length} to $name' : '$added added to $name',
     );
     setState(_selected.clear);
+  }
+
+  /// Moves or copies the real files to another phone folder.
+  Future<void> _fileAction(
+    List<AssetEntity> items, {
+    required bool move,
+  }) async {
+    final source = widget.source;
+    final done = await moveOrCopyFiles(
+      context,
+      items,
+      move: move,
+      currentFolderId: source.isSmart || source.isCustom ? null : source.id,
+    );
+    if (done > 0 && mounted) setState(_selected.clear);
   }
 
   void _openMenu() {
@@ -645,6 +661,30 @@ class _AlbumScreenState extends State<AlbumScreen> {
                               },
                             ),
                           ],
+                          _ActionButton(
+                            icon: Icons.drive_file_move_outline,
+                            label: 'Move file',
+                            onTap: () => _fileAction(selectedItems, move: true),
+                          ),
+                          _ActionButton(
+                            icon: Icons.file_copy_rounded,
+                            label: 'Copy file',
+                            onTap: () =>
+                                _fileAction(selectedItems, move: false),
+                          ),
+                          _ActionButton(
+                            icon: Icons.delete_rounded,
+                            label: 'Delete',
+                            onTap: () async {
+                              final gone = await deleteFiles(
+                                context,
+                                selectedItems,
+                              );
+                              if (gone.isNotEmpty && mounted) {
+                                setState(_selected.clear);
+                              }
+                            },
+                          ),
                           if (selectedItems.length == 1)
                             _ActionButton(
                               icon: Icons.wallpaper_rounded,

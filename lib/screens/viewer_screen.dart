@@ -8,6 +8,7 @@ import 'package:screen_brightness/screen_brightness.dart';
 import '../core/app_theme.dart';
 import '../core/platform.dart';
 import '../data/app_settings.dart';
+import '../widgets/file_actions.dart';
 import '../widgets/glass.dart';
 import '../widgets/media.dart';
 import '../widgets/sheets.dart';
@@ -184,6 +185,42 @@ class _ViewerScreenState extends State<ViewerScreen>
     });
   }
 
+  /// Takes the current item out of the pager (after a move or delete).
+  void _dropCurrent() {
+    setState(() {
+      _items.removeAt(_index);
+      if (_items.isEmpty) {
+        Navigator.pop(context);
+        return;
+      }
+      _index = _index.clamp(0, _items.length - 1);
+    });
+  }
+
+  Future<void> _fileAction({required bool move}) async {
+    final done = await moveOrCopyFiles(
+      context,
+      [_current],
+      move: move,
+      currentFolderId: widget.albumId,
+    );
+    // A moved file leaves this folder, unless this is a smart or custom
+    // album that still lists it.
+    if (move &&
+        done > 0 &&
+        mounted &&
+        widget.albumId != null &&
+        !widget.albumId!.startsWith('smart:') &&
+        !widget.albumId!.startsWith('custom:')) {
+      _dropCurrent();
+    }
+  }
+
+  Future<void> _deleteCurrent() async {
+    final gone = await deleteFiles(context, [_current]);
+    if (gone.isNotEmpty && mounted) _dropCurrent();
+  }
+
   Future<void> _addToAlbum(AppSettings settings) async {
     final target = await pickCustomAlbum(context);
     if (target == null || !mounted) return;
@@ -325,6 +362,11 @@ class _ViewerScreenState extends State<ViewerScreen>
             CollageScreen.open(context, ids: [asset.id]);
           case 'hide':
             _hideCurrent(settings);
+          case 'move':
+          case 'copy':
+            _fileAction(move: value == 'move');
+          case 'delete':
+            _deleteCurrent();
         }
       },
       itemBuilder: (_) => [
@@ -349,6 +391,27 @@ class _ViewerScreenState extends State<ViewerScreen>
           child: ListTile(
             leading: Icon(Icons.dashboard_customize_rounded),
             title: Text('Start a collage'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'move',
+          child: ListTile(
+            leading: Icon(Icons.drive_file_move_outline),
+            title: Text('Move file to folder'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'copy',
+          child: ListTile(
+            leading: Icon(Icons.file_copy_rounded),
+            title: Text('Copy file to folder'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            leading: Icon(Icons.delete_rounded),
+            title: Text('Delete'),
           ),
         ),
         PopupMenuItem(

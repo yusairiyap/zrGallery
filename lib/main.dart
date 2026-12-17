@@ -24,8 +24,12 @@ class ZrGalleryApp extends StatelessWidget {
       title: 'zrGallery',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(
+        AppTheme.schemeFor(settings.accentColor, Brightness.light),
+      ),
+      darkTheme: AppTheme.dark(
+        AppTheme.schemeFor(settings.accentColor, Brightness.dark),
+      ),
       builder: (context, child) {
         final dark = Theme.of(context).brightness == Brightness.dark;
         return AnnotatedRegion<SystemUiOverlayStyle>(

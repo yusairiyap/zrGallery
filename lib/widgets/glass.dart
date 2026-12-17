@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_theme.dart';
+import '../core/backgrounds.dart';
 import '../data/app_settings.dart';
+import 'media.dart';
 
 /// A frosted-glass panel: blurs what is behind it and adds a soft tint,
 /// a thin bright border and a gentle shadow.
@@ -139,8 +141,10 @@ class GlassIconButton extends StatelessWidget {
   }
 }
 
-/// The soft, colourful background behind the main tabs. The glass panels
-/// need something interesting behind them to look like glass.
+/// The background behind the main screens. By default a soft, colourful
+/// glow (the glass panels need something behind them to look like glass);
+/// in Settings it can be a gradient preset, a plain colour, or a photo or
+/// video from the gallery.
 class AppBackdrop extends StatelessWidget {
   const AppBackdrop({super.key});
 
@@ -148,36 +152,97 @@ class AppBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = context.isDark;
     final scheme = Theme.of(context).colorScheme;
+    final choice = AppScope.of(context).appBackground;
+
+    if (choice.startsWith('asset:')) {
+      return ColoredBox(
+        color: dark ? const Color(0xFF06060A) : const Color(0xFFF3F2FA),
+        child: FolderBackground(assetId: choice.substring(6)),
+      );
+    }
+
+    List<Color> base = dark
+        ? const [Color(0xFF0B0A14), Color(0xFF06060A)]
+        : const [Color(0xFFF6F3FF), Color(0xFFEEF3FB)];
+    var glow = 1.0;
+    if (choice.startsWith('grad:')) {
+      final preset = presetById(choice.substring(5));
+      if (preset != null) {
+        base = preset.colors(dark);
+        glow = 0.45;
+      }
+    } else if (choice.startsWith('color:')) {
+      final argb = int.tryParse(choice.substring(6));
+      if (argb != null) {
+        final c = Color(argb);
+        // Keep text readable: darken in dark mode, lighten in light mode.
+        final soft = dark
+            ? Color.lerp(c, Colors.black, 0.55)!
+            : Color.lerp(c, Colors.white, 0.72)!;
+        base = [soft, soft];
+        glow = 0;
+      }
+    }
+
     return Stack(
       fit: StackFit.expand,
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: dark
-                  ? const [Color(0xFF0B0A14), Color(0xFF06060A)]
-                  : const [Color(0xFFF6F3FF), Color(0xFFEEF3FB)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: base,
             ),
           ),
         ),
-        _Blob(
-          alignment: const Alignment(-1.1, -0.9),
-          color: scheme.primary.withValues(alpha: dark ? 0.35 : 0.30),
-          size: 360,
-        ),
-        _Blob(
-          alignment: const Alignment(1.2, -0.2),
-          color: scheme.tertiary.withValues(alpha: dark ? 0.28 : 0.24),
-          size: 320,
-        ),
-        _Blob(
-          alignment: const Alignment(-0.4, 1.2),
-          color: scheme.secondary.withValues(alpha: dark ? 0.22 : 0.20),
-          size: 380,
-        ),
+        if (glow > 0) ...[
+          _Blob(
+            alignment: const Alignment(-1.1, -0.9),
+            color: scheme.primary.withValues(
+              alpha: (dark ? 0.35 : 0.30) * glow,
+            ),
+            size: 360,
+          ),
+          _Blob(
+            alignment: const Alignment(1.2, -0.2),
+            color: scheme.tertiary.withValues(
+              alpha: (dark ? 0.28 : 0.24) * glow,
+            ),
+            size: 320,
+          ),
+          _Blob(
+            alignment: const Alignment(-0.4, 1.2),
+            color: scheme.secondary.withValues(
+              alpha: (dark ? 0.22 : 0.20) * glow,
+            ),
+            size: 380,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// A small picture of the default glow, for the background chooser.
+class AppBackdropPreview extends StatelessWidget {
+  const AppBackdropPreview({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.isDark;
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(-0.8, -0.8),
+          radius: 1.4,
+          colors: [
+            scheme.primary.withValues(alpha: dark ? 0.55 : 0.4),
+            dark ? const Color(0xFF0B0A14) : const Color(0xFFF6F3FF),
+          ],
+        ),
+      ),
     );
   }
 }

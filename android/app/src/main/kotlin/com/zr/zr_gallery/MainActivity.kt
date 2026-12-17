@@ -22,6 +22,7 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 
 // FlutterFragmentActivity (not FlutterActivity) is required by local_auth,
 // which shows the fingerprint dialog for the vault.
@@ -29,6 +30,12 @@ class MainActivity : FlutterFragmentActivity() {
     // Set from Settings > High refresh rate. Off lets the screen fall back
     // to the system's own choice, which saves battery on 120 Hz panels.
     private var highRefresh = true
+
+    // Video frames for the scrubber are read one at a time on this thread,
+    // with the last video kept open so previews come back quickly.
+    private val frameThread = Executors.newSingleThreadExecutor()
+    private var frameRetriever: MediaMetadataRetriever? = null
+    private var frameVideoId: Long = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +87,21 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "dragOut" -> result.success(dragOut(call.arguments as Map<*, *>))
+                    "frames" -> {
+                        val args = call.arguments as Map<*, *>
+                        val id = (args["id"] as String).toLong()
+                        val times = (args["ms"] as List<*>).map { (it as Number).toLong() }
+                        val height = (args["height"] as Number).toInt()
+                        val exact = args["exact"] == true
+                        frameThread.execute {
+                            val out = try {
+                                frames(id, times, height, exact)
+                            } catch (e: Exception) {
+                                emptyList<ByteArray?>()
+                            }
+                            runOnUiThread { result.success(out) }
+                        }
+                    }
                     "snapFrame" -> {
                         val args = call.arguments as Map<*, *>
                         val id = (args["id"] as String).toLong()
@@ -210,6 +232,48 @@ class MainActivity : FlutterFragmentActivity() {
             try {
                 retriever.release()
             } catch (e: Exception) {
+            }
+        }
+    }
+
+    // Small frames of video [id] at each time in [times] (milliseconds),
+    // [height] pixels tall, as JPEGs. Runs on frameThread only.
+    private fun frames(id: Long, times: List<Long>, height: Int, exact: Boolean): List<ByteArray?> {
+        if (frameVideoId != id) {
+            try {
+                frameRetriever?.release()
+            } catch (e: Exception) {
+            }
+            val uri = ContentUris.withAppendedId(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id
+            )
+            frameRetriever = MediaMetadataRetriever().apply { setDataSource(this@MainActivity, uri) }
+            frameVideoId = id
+        }
+        val r = frameRetriever ?: return emptyList()
+        val option = if (exact) {
+            MediaMetadataRetriever.OPTION_CLOSEST
+        } else {
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        }
+        return times.map { ms ->
+            try {
+                val full = r.getFrameAtTime(ms * 1000, option) ?: return@map null
+                val scale = height.toFloat() / full.height
+                val small = if (scale < 1f) {
+                    Bitmap.createScaledBitmap(
+                        full, (full.width * scale).toInt().coerceAtLeast(1), height, true
+                    )
+                } else {
+                    full
+                }
+                val out = ByteArrayOutputStream()
+                small.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                if (small !== full) small.recycle()
+                full.recycle()
+                out.toByteArray()
+            } catch (e: Exception) {
+                null
             }
         }
     }

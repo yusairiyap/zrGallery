@@ -67,6 +67,17 @@ class AppSettings extends ChangeNotifier {
   /// Width of the album list next to an open album on wide screens.
   double albumPaneWidth = 420;
 
+  /// The app's accent colour as ARGB, or null for the built-in violet.
+  int? accentColor;
+
+  /// What sits behind the main screens: `default`, `grad:NAME`,
+  /// `color:ARGB` or `asset:ID` for a photo or video.
+  String appBackground = 'default';
+
+  /// When on, swiping up or down on a video closes it, like a photo,
+  /// instead of changing brightness and volume.
+  bool videoSwipeCloses = false;
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     _read();
@@ -110,6 +121,9 @@ class AppSettings extends ChangeNotifier {
     collageFolderId = _prefs.getString('collageFolderId');
     snapFolderId = _prefs.getString('snapFolderId');
     albumPaneWidth = _prefs.getDouble('albumPaneWidth') ?? 420;
+    accentColor = _prefs.getInt('accentColor');
+    appBackground = _prefs.getString('appBackground') ?? 'default';
+    videoSwipeCloses = _prefs.getBool('videoSwipeCloses') ?? false;
   }
 
   List<T> _list<T>(String key, T Function(Map<String, dynamic>) parse) {
@@ -456,6 +470,28 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  void setAccentColor(int? argb) {
+    accentColor = argb;
+    if (argb == null) {
+      _prefs.remove('accentColor');
+    } else {
+      _prefs.setInt('accentColor', argb);
+    }
+    _changed();
+  }
+
+  void setAppBackground(String value) {
+    appBackground = value;
+    _prefs.setString('appBackground', value);
+    _changed();
+  }
+
+  void setVideoSwipeCloses(bool value) {
+    videoSwipeCloses = value;
+    _prefs.setBool('videoSwipeCloses', value);
+    _changed();
+  }
+
   void setGlassBlur(bool value) {
     glassBlur = value;
     _prefs.setBool('glassBlur', value);
@@ -530,6 +566,9 @@ class AppSettings extends ChangeNotifier {
     'collageFolderId',
     'snapFolderId',
     'albumPaneWidth',
+    'accentColor',
+    'appBackground',
+    'videoSwipeCloses',
   ];
 
   /// Every saved setting as one JSON-ready map.

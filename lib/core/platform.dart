@@ -36,6 +36,28 @@ class ScreenControl {
     }
   }
 
+  /// Small frames of video [assetId] at each of [times], [height] pixels
+  /// tall, as JPEG bytes (null where a frame couldn't be read). [exact]
+  /// finds the precise frame, which is slower than the nearest key frame.
+  static Future<List<Uint8List?>> frames(
+    String assetId,
+    List<Duration> times, {
+    int height = 120,
+    bool exact = false,
+  }) async {
+    try {
+      final list = await _channel.invokeMethod<List<Object?>>('frames', {
+        'id': assetId,
+        'ms': [for (final t in times) t.inMilliseconds],
+        'height': height,
+        'exact': exact,
+      });
+      return [for (final f in list ?? const []) f as Uint8List?];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// The frame of video [assetId] at [at], full size, as JPEG bytes.
   /// Null if Android couldn't read it.
   static Future<Uint8List?> snapFrame(String assetId, Duration at) async {
