@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/collage.dart';
+import '../models/custom_album.dart';
 
 /// Everything the user can customise, saved on the phone.
 ///
@@ -28,8 +29,25 @@ class AppSettings extends ChangeNotifier {
   Set<String> hiddenAssets = {};
   List<CollagePreset> collages = [];
 
+  /// Albums made in zrGallery, in the order shown.
+  List<CustomAlbum> customAlbums = [];
+
+  /// Folders on the Collages tab.
+  List<CollageFolder> collageFolders = [];
+
+  /// Albums (folders or custom) the user chose not to show in the list.
+  /// Unlike the vault, no fingerprint is needed to show them again.
+  Set<String> listHiddenAlbums = {};
+
+  /// Width of the album list next to an open album on wide screens.
+  double albumPaneWidth = 420;
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
+    _read();
+  }
+
+  void _read() {
     themeMode = ThemeMode.values[_prefs.getInt('themeMode') ?? 0];
     masonry = _prefs.getBool('masonry') ?? false;
     columns = _prefs.getInt('columns') ?? 3;
@@ -54,6 +72,26 @@ class AppSettings extends ChangeNotifier {
         // Skip a damaged preset instead of failing the whole app.
       }
     }
+    customAlbums = _list('customAlbums', (j) => CustomAlbum.fromJson(j));
+    collageFolders = _list('collageFolders', (j) => CollageFolder.fromJson(j));
+    listHiddenAlbums = (_prefs.getStringList('listHiddenAlbums') ?? []).toSet();
+    albumPaneWidth = _prefs.getDouble('albumPaneWidth') ?? 420;
+  }
+
+  List<T> _list<T>(String key, T Function(Map<String, dynamic>) parse) {
+    final out = <T>[];
+    try {
+      for (final item in jsonDecode(_prefs.getString(key) ?? '[]') as List) {
+        try {
+          out.add(parse(Map<String, dynamic>.from(item as Map)));
+        } catch (_) {
+          // Skip one damaged entry.
+        }
+      }
+    } catch (_) {
+      // Damaged list: start empty.
+    }
+    return out;
   }
 
   void _changed() => notifyListeners();
@@ -168,6 +206,204 @@ class AppSettings extends ChangeNotifier {
       'collages',
       jsonEncode(collages.map((c) => c.toJson()).toList()),
     );
+    _changed();
+  }
+
+  void moveCollageToFolder(String presetId, String? folderId) {
+    for (final c in collages) {
+      if (c.id == presetId) c.folderId = folderId;
+    }
+    _saveCollages();
+  }
+
+  void renameCollage(String presetId, String name) {
+    for (final c in collages) {
+      if (c.id == presetId) c.name = name;
+    }
+    _saveCollages();
+  }
+
+  // Collage folders.
+
+  CollageFolder createCollageFolder(String name) {
+    final folder = CollageFolder.create(name);
+    collageFolders.add(folder);
+    _saveCollageFolders();
+    return folder;
+  }
+
+  void renameCollageFolder(String id, String name) {
+    for (final f in collageFolders) {
+      if (f.id == id) f.name = name;
+    }
+    _saveCollageFolders();
+  }
+
+  /// Deletes the folder; its collages move back to the top level.
+  void deleteCollageFolder(String id) {
+    collageFolders.removeWhere((f) => f.id == id);
+    for (final c in collages) {
+      if (c.folderId == id) c.folderId = null;
+    }
+    _saveCollageFolders();
+    _saveCollages();
+  }
+
+  void _saveCollageFolders() {
+    _prefs.setString(
+      'collageFolders',
+      jsonEncode(collageFolders.map((f) => f.toJson()).toList()),
+    );
+    _changed();
+  }
+
+  // Custom albums.
+
+  CustomAlbum? customAlbum(String id) {
+    for (final a in customAlbums) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  CustomAlbum createAlbum(String name, [Iterable<String> ids = const []]) {
+    final album = CustomAlbum.create(name)..assetIds.addAll(ids);
+    customAlbums.add(album);
+    _saveAlbums();
+    return album;
+  }
+
+  void renameAlbum(String id, String name) {
+    customAlbum(id)?.name = name;
+    _saveAlbums();
+  }
+
+  void deleteAlbum(String id) {
+    customAlbums.removeWhere((a) => a.id == id);
+    backgrounds.remove('custom:$id');
+    listHiddenAlbums.remove('custom:$id');
+    _prefs.setString('backgrounds', jsonEncode(backgrounds));
+    _prefs.setStringList('listHiddenAlbums', listHiddenAlbums.toList());
+    _saveAlbums();
+  }
+
+  /// Adds items to the end of an album, skipping ones already in it.
+  /// Returns how many were added.
+  int addToAlbum(String id, Iterable<String> ids) {
+    final album = customAlbum(id);
+    if (album == null) return 0;
+    var added = 0;
+    for (final assetId in ids) {
+      if (!album.assetIds.contains(assetId)) {
+        album.assetIds.add(assetId);
+        added++;
+      }
+    }
+    _saveAlbums();
+    return added;
+  }
+
+  void removeFromAlbum(String id, Iterable<String> ids) {
+    final remove = ids.toSet();
+    customAlbum(id)?.assetIds.removeWhere(remove.contains);
+    _saveAlbums();
+  }
+
+  /// Moves one item inside an album to the place of [toAssetId].
+  void moveInAlbum(String id, String assetId, String toAssetId) {
+    final album = customAlbum(id);
+    if (album == null) return;
+    final from = album.assetIds.indexOf(assetId);
+    final to = album.assetIds.indexOf(toAssetId);
+    if (from < 0 || to < 0) return;
+    moveItem(album.assetIds, from, to);
+    _saveAlbums();
+  }
+
+  void moveAlbum(int from, int to) {
+    moveItem(customAlbums, from, to);
+    _saveAlbums();
+  }
+
+  void _saveAlbums() {
+    _prefs.setString(
+      'customAlbums',
+      jsonEncode(customAlbums.map((a) => a.toJson()).toList()),
+    );
+    _changed();
+  }
+
+  // Hide from list (no lock).
+
+  bool isListHidden(String albumId) => listHiddenAlbums.contains(albumId);
+
+  void setListHidden(String albumId, bool hidden) {
+    if (hidden) {
+      listHiddenAlbums.add(albumId);
+    } else {
+      listHiddenAlbums.remove(albumId);
+    }
+    _prefs.setStringList('listHiddenAlbums', listHiddenAlbums.toList());
+    _changed();
+  }
+
+  void setAlbumPaneWidth(double value) {
+    albumPaneWidth = value;
+    _prefs.setDouble('albumPaneWidth', value);
+    _changed();
+  }
+
+  // Backup and restore.
+
+  static const _backupKeys = <String>[
+    'themeMode',
+    'masonry',
+    'columns',
+    'slideSeconds',
+    'kenBurns',
+    'musicId',
+    'musicTitle',
+    'backgrounds',
+    'favorites',
+    'hiddenAlbums',
+    'hiddenAssets',
+    'collages',
+    'customAlbums',
+    'collageFolders',
+    'listHiddenAlbums',
+    'albumPaneWidth',
+  ];
+
+  /// Every saved setting as one JSON-ready map.
+  Map<String, Object?> exportValues() => {
+    for (final key in _backupKeys)
+      if (_prefs.containsKey(key)) key: _prefs.get(key),
+  };
+
+  /// Replaces the saved settings with [values] from a backup, then reloads.
+  Future<void> importValues(Map<String, Object?> values) async {
+    for (final key in _backupKeys) {
+      final value = values[key];
+      if (value == null) {
+        await _prefs.remove(key);
+      } else if (value is bool) {
+        await _prefs.setBool(key, value);
+      } else if (value is int) {
+        // Old backups may store whole numbers for double settings.
+        if (key == 'slideSeconds' || key == 'albumPaneWidth') {
+          await _prefs.setDouble(key, value.toDouble());
+        } else {
+          await _prefs.setInt(key, value);
+        }
+      } else if (value is double) {
+        await _prefs.setDouble(key, value);
+      } else if (value is String) {
+        await _prefs.setString(key, value);
+      } else if (value is List) {
+        await _prefs.setStringList(key, value.map((e) => '$e').toList());
+      }
+    }
+    _read();
     _changed();
   }
 }

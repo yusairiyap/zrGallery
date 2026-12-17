@@ -6,6 +6,7 @@ import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import 'glass.dart';
 import 'media.dart';
+import 'shimmer.dart';
 
 /// A big rounded card for an album: its custom background (or newest photo)
 /// with a glass label showing the name and item count.
@@ -90,12 +91,12 @@ class _AlbumCardState extends State<AlbumCard> {
                   size: 600,
                 );
               } else if (first != null) {
-                cover = Image(
+                cover = SoftImage(
                   image: thumbProvider(first, size: 600),
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: double.infinity,
+                  radius: 24,
                 );
+              } else if (snap.connectionState != ConnectionState.done) {
+                cover = const Shimmer(radius: 24);
               } else {
                 cover = DecoratedBox(
                   decoration: BoxDecoration(

@@ -10,6 +10,8 @@ import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import '../widgets/glass.dart';
 import '../widgets/media.dart';
+import '../widgets/sheets.dart';
+import '../widgets/shimmer.dart';
 import 'asset_picker.dart';
 import 'collage_screen.dart';
 import 'slideshow_screen.dart';
@@ -44,7 +46,12 @@ class _AlbumScreenState extends State<AlbumScreen> {
   StreamSubscription<List<AssetEntity>>? _sub;
   final ScrollController _scroll = ScrollController();
 
+  /// Drag-to-arrange mode, only for albums made in zrGallery.
+  bool _arranging = false;
+  String? _loadedSignature;
+
   bool get _selecting => _selected.isNotEmpty;
+  String? get _customId => widget.source.customId;
 
   @override
   void initState() {
@@ -63,6 +70,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   void _load() {
     if (!mounted) return;
+    _loadedSignature = _signature(AppScope.read(context));
     _sub?.cancel();
     _sub = widget.source
         .load(AppScope.read(context), includeHidden: true)
@@ -76,7 +84,26 @@ class _AlbumScreenState extends State<AlbumScreen> {
         );
   }
 
+  /// Which items a custom album holds; when this changes we load again.
+  String? _signature(AppSettings settings) {
+    final id = _customId;
+    if (id == null) return null;
+    final ids = settings.customAlbum(id)?.assetIds ?? const <String>[];
+    return (List.of(ids)..sort()).join(',');
+  }
+
   List<AssetEntity> _visible(AppSettings settings) {
+    final customId = _customId;
+    if (customId != null) {
+      // Keep the order the user arranged, straight from settings.
+      final byId = {for (final a in _all) a.id: a};
+      final order = settings.customAlbum(customId)?.assetIds ?? const [];
+      return [
+        for (final id in order)
+          if (byId[id] != null && !settings.hiddenAssets.contains(id))
+            byId[id]!,
+      ];
+    }
     if (widget.source.id == 'smart:favorites') {
       return _all
           .where(
@@ -113,9 +140,45 @@ class _AlbumScreenState extends State<AlbumScreen> {
     }
   }
 
+  Future<void> _addItems() async {
+    final settings = AppScope.read(context);
+    final picked = await AssetPicker.pick(
+      context,
+      title: 'Add to ${widget.source.name}',
+      multiple: true,
+      sources: [AlbumSource.recent()],
+    );
+    if (picked.isEmpty || !mounted) return;
+    final added = settings.addToAlbum(_customId!, picked.map((a) => a.id));
+    showGlassToast(context, '$added added');
+  }
+
+  Future<void> _addSelectionToAlbum(
+    List<AssetEntity> items, {
+    bool move = false,
+  }) async {
+    final settings = AppScope.read(context);
+    final target = await pickCustomAlbum(
+      context,
+      title: move ? 'Move to album' : 'Add to album',
+      exclude: _customId,
+    );
+    if (target == null || !mounted) return;
+    final ids = items.map((a) => a.id).toList();
+    final added = settings.addToAlbum(target, ids);
+    if (move && _customId != null) settings.removeFromAlbum(_customId!, ids);
+    final name = settings.customAlbum(target)?.name ?? 'album';
+    showGlassToast(
+      context,
+      move ? 'Moved ${ids.length} to $name' : '$added added to $name',
+    );
+    setState(_selected.clear);
+  }
+
   void _openMenu() {
     final settings = AppScope.read(context);
     final hasBg = settings.backgroundFor(widget.source.id) != null;
+    final custom = _customId != null;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -129,9 +192,33 @@ class _AlbumScreenState extends State<AlbumScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (custom) ...[
+                  ListTile(
+                    leading: const Icon(Icons.add_photo_alternate_rounded),
+                    title: const Text('Add items'),
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      _addItems();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.swap_horiz_rounded),
+                    title: const Text('Arrange items'),
+                    subtitle: const Text('Hold and drag to a new spot'),
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      setState(() {
+                        _selected.clear();
+                        _arranging = true;
+                      });
+                    },
+                  ),
+                ],
                 ListTile(
                   leading: const Icon(Icons.wallpaper_rounded),
-                  title: const Text('Set folder background'),
+                  title: Text(
+                    custom ? 'Set album background' : 'Set folder background',
+                  ),
                   subtitle: const Text('Any photo or video, it loops'),
                   onTap: () {
                     Navigator.pop(sheet);
@@ -159,7 +246,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     }
                   },
                 ),
-                if (!widget.source.isSmart && !widget.vaultMode)
+                if (!widget.source.isSmart && !widget.vaultMode && !custom)
                   ListTile(
                     leading: const Icon(Icons.lock_outline_rounded),
                     title: const Text('Move folder to vault'),
@@ -190,7 +277,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
   void _openViewer(List<AssetEntity> items, int index) {
     Navigator.of(context).push(
       PageRouteBuilder(
-        opaque: true,
+        opaque: false,
         transitionDuration: const Duration(milliseconds: 280),
         pageBuilder: (_, _, _) => ViewerScreen(
           items: items,
@@ -229,6 +316,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
     AppSettings settings,
     String? background,
   ) {
+    if (_customId != null && _signature(settings) != _loadedSignature) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
     final visible = _visible(settings);
     final top = MediaQuery.paddingOf(context).top;
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -237,17 +327,33 @@ class _AlbumScreenState extends State<AlbumScreen> {
       builder: (context, box) {
         final columns = context.gridColumns(settings.columns, box.maxWidth);
         final masonry = settings.masonry;
-        Widget tile(int i) => AssetTile(
-          asset: visible[i],
-          keepShape: masonry,
-          selecting: _selecting,
-          selected: _selected.contains(visible[i].id),
-          radius: masonry ? 14 : 8,
-          onTap: () =>
-              _selecting ? _toggle(visible[i]) : _openViewer(visible, i),
-          onLongPress: () => _toggle(visible[i]),
-        );
-        final gap = masonry ? 8.0 : 3.0;
+        final cell = (box.maxWidth / columns).clamp(60.0, 400.0);
+        Widget tile(int i) {
+          final asset = visible[i];
+          final plain = AssetTile(
+            asset: asset,
+            keepShape: masonry,
+            selecting: _selecting,
+            selected: _selected.contains(asset.id),
+            radius: 12,
+            onTap: _arranging
+                ? null
+                : () => _selecting ? _toggle(asset) : _openViewer(visible, i),
+            onLongPress: _arranging ? null : () => _toggle(asset),
+          );
+          if (!_arranging) return plain;
+          return _ArrangeTile(
+            key: ValueKey(asset.id),
+            assetId: asset.id,
+            size: cell,
+            feedback: AssetTile(asset: asset, radius: 14),
+            onHover: (dragged) =>
+                settings.moveInAlbum(_customId!, dragged, asset.id),
+            child: plain,
+          );
+        }
+
+        final gap = 4.0;
         return CustomScrollView(
           controller: _scroll,
           slivers: [
@@ -283,12 +389,22 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
-                masonry ? 10 : 4,
+                masonry ? 10 : 6,
                 0,
-                masonry ? 10 : 4,
+                masonry ? 10 : 6,
                 bottom + 110,
               ),
-              sliver: masonry
+              sliver: _loading && visible.isEmpty
+                  ? SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisSpacing: gap,
+                        crossAxisSpacing: gap,
+                      ),
+                      itemCount: columns * 6,
+                      itemBuilder: (context, i) => const Shimmer(radius: 12),
+                    )
+                  : masonry
                   ? SliverMasonryGrid.count(
                       crossAxisCount: columns,
                       mainAxisSpacing: gap,
@@ -313,9 +429,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
     final selectedItems = _selectedItems(visible);
     return PopScope(
-      canPop: !_selecting,
+      canPop: !_selecting && !_arranging,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(_selected.clear);
+        if (!didPop) {
+          setState(() {
+            _selected.clear();
+            _arranging = false;
+          });
+        }
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -332,7 +453,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
               top: top + 10,
               child: Row(
                 children: [
-                  if (_selecting)
+                  if (_arranging)
+                    GlassIconButton(
+                      icon: Icons.check_rounded,
+                      tooltip: 'Done',
+                      active: true,
+                      onPressed: () => setState(() => _arranging = false),
+                    )
+                  else if (_selecting)
                     GlassIconButton(
                       icon: Icons.close_rounded,
                       onPressed: () => setState(_selected.clear),
@@ -345,10 +473,12 @@ class _AlbumScreenState extends State<AlbumScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: AnimatedOpacity(
-                      opacity: _selecting ? 1 : 0,
+                      opacity: _selecting || _arranging ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: Text(
-                        '${_selected.length} selected',
+                        _arranging
+                            ? 'Hold and drag to arrange'
+                            : '${_selected.length} selected',
                         style: TextStyle(
                           color: context.onGlass,
                           fontWeight: FontWeight.w700,
@@ -357,7 +487,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       ),
                     ),
                   ),
-                  if (_selecting)
+                  if (_arranging)
+                    const SizedBox.shrink()
+                  else if (_selecting)
                     GlassIconButton(
                       icon: Icons.select_all_rounded,
                       tooltip: 'Select all',
@@ -400,78 +532,173 @@ class _AlbumScreenState extends State<AlbumScreen> {
               right: 0,
               bottom: _selecting ? bottom + 16 : -120,
               child: Center(
-                child: Glass(
-                  radius: 32,
-                  strong: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _ActionButton(
-                        icon: Icons.dashboard_customize_rounded,
-                        label: 'Collage',
-                        onTap: () {
-                          final ids = selectedItems.map((a) => a.id).toList();
-                          setState(_selected.clear);
-                          CollageScreen.open(context, ids: ids);
-                        },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Glass(
+                    radius: 32,
+                    strong: true,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _ActionButton(
+                            icon: Icons.dashboard_customize_rounded,
+                            label: 'Collage',
+                            onTap: () {
+                              final ids = selectedItems
+                                  .map((a) => a.id)
+                                  .toList();
+                              setState(_selected.clear);
+                              CollageScreen.open(context, ids: ids);
+                            },
+                          ),
+                          _ActionButton(
+                            icon: Icons.slideshow_rounded,
+                            label: 'Slideshow',
+                            onTap: () =>
+                                SlideshowScreen.open(context, selectedItems),
+                          ),
+                          _ActionButton(
+                            icon: Icons.favorite_rounded,
+                            label: 'Favorite',
+                            onTap: () {
+                              final ids = selectedItems.map((a) => a.id);
+                              final allFav = ids.every(settings.isFavorite);
+                              settings.setFavorites(ids, !allFav);
+                              setState(_selected.clear);
+                            },
+                          ),
+                          if (!widget.vaultMode)
+                            _ActionButton(
+                              icon: Icons.photo_album_rounded,
+                              label: 'Album',
+                              onTap: () => _addSelectionToAlbum(selectedItems),
+                            ),
+                          if (_customId != null) ...[
+                            _ActionButton(
+                              icon: Icons.drive_file_move_rounded,
+                              label: 'Move',
+                              onTap: () => _addSelectionToAlbum(
+                                selectedItems,
+                                move: true,
+                              ),
+                            ),
+                            _ActionButton(
+                              icon: Icons.remove_circle_outline_rounded,
+                              label: 'Remove',
+                              onTap: () {
+                                settings.removeFromAlbum(
+                                  _customId!,
+                                  selectedItems.map((a) => a.id),
+                                );
+                                showGlassToast(
+                                  context,
+                                  'Removed from album. The files are untouched.',
+                                );
+                                setState(_selected.clear);
+                              },
+                            ),
+                          ],
+                          if (selectedItems.length == 1)
+                            _ActionButton(
+                              icon: Icons.wallpaper_rounded,
+                              label: 'Background',
+                              onTap: () {
+                                settings.setBackground(
+                                  widget.source.id,
+                                  selectedItems.first.id,
+                                );
+                                setState(_selected.clear);
+                              },
+                            ),
+                          _ActionButton(
+                            icon: widget.vaultMode
+                                ? Icons.lock_open_rounded
+                                : Icons.lock_rounded,
+                            label: widget.vaultMode ? 'Unhide' : 'Hide',
+                            onTap: () {
+                              settings.setAssetsHidden(
+                                selectedItems.map((a) => a.id),
+                                !widget.vaultMode,
+                              );
+                              showGlassToast(
+                                context,
+                                widget.vaultMode
+                                    ? 'Moved out of the vault'
+                                    : 'Moved to the vault',
+                              );
+                              setState(_selected.clear);
+                            },
+                          ),
+                        ],
                       ),
-                      _ActionButton(
-                        icon: Icons.slideshow_rounded,
-                        label: 'Slideshow',
-                        onTap: () =>
-                            SlideshowScreen.open(context, selectedItems),
-                      ),
-                      _ActionButton(
-                        icon: Icons.favorite_rounded,
-                        label: 'Favorite',
-                        onTap: () {
-                          final ids = selectedItems.map((a) => a.id);
-                          final allFav = ids.every(settings.isFavorite);
-                          settings.setFavorites(ids, !allFav);
-                          setState(_selected.clear);
-                        },
-                      ),
-                      if (selectedItems.length == 1)
-                        _ActionButton(
-                          icon: Icons.wallpaper_rounded,
-                          label: 'Background',
-                          onTap: () {
-                            settings.setBackground(
-                              widget.source.id,
-                              selectedItems.first.id,
-                            );
-                            setState(_selected.clear);
-                          },
-                        ),
-                      _ActionButton(
-                        icon: widget.vaultMode
-                            ? Icons.lock_open_rounded
-                            : Icons.lock_rounded,
-                        label: widget.vaultMode ? 'Unhide' : 'Hide',
-                        onTap: () {
-                          settings.setAssetsHidden(
-                            selectedItems.map((a) => a.id),
-                            !widget.vaultMode,
-                          );
-                          showGlassToast(
-                            context,
-                            widget.vaultMode
-                                ? 'Moved out of the vault'
-                                : 'Moved to the vault',
-                          );
-                          setState(_selected.clear);
-                        },
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A tile that can be held and dragged in arrange mode. While another
+/// tile hovers over it, the two swap places right away so the grid moves
+/// live under the finger.
+class _ArrangeTile extends StatelessWidget {
+  const _ArrangeTile({
+    super.key,
+    required this.assetId,
+    required this.size,
+    required this.feedback,
+    required this.onHover,
+    required this.child,
+  });
+
+  final String assetId;
+  final double size;
+  final Widget feedback;
+  final ValueChanged<String> onHover;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) {
+        if (details.data != assetId) onHover(details.data);
+        return details.data != assetId;
+      },
+      builder: (context, candidates, _) => LongPressDraggable<String>(
+        data: assetId,
+        delay: const Duration(milliseconds: 220),
+        hapticFeedbackOnStart: true,
+        feedback: SizedBox.square(
+          dimension: size * 1.08,
+          child: Material(
+            type: MaterialType.transparency,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black45, blurRadius: 18),
+                ],
+              ),
+              child: feedback,
+            ),
+          ),
+        ),
+        childWhenDragging: Opacity(opacity: 0.25, child: child),
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 160),
+          scale: candidates.isNotEmpty ? 0.92 : 1,
+          child: child,
         ),
       ),
     );

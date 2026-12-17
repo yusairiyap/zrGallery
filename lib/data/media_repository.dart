@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
+import '../models/custom_album.dart';
 import 'app_settings.dart';
 
 /// Thin wrapper around `photo_manager`, the plugin that reads Android's
@@ -95,6 +96,7 @@ class AlbumSource {
     required Stream<List<AssetEntity>> Function() load,
     Future<(int, AssetEntity?)> Function()? preview,
     this.isSmart = false,
+    this.customId,
   }) : _load = load, // ignore: prefer_initializing_formals
        _preview = preview; // ignore: prefer_initializing_formals
 
@@ -102,6 +104,10 @@ class AlbumSource {
   final String name;
   final IconData icon;
   final bool isSmart;
+
+  /// Set for albums made in zrGallery (see [CustomAlbum]).
+  final String? customId;
+  bool get isCustom => customId != null;
   final Stream<List<AssetEntity>> Function() _load;
   final Future<(int, AssetEntity?)> Function()? _preview;
 
@@ -218,6 +224,28 @@ class AlbumSource {
         all.addAll(latest);
       }
       if (shots.isEmpty) yield const [];
+    },
+  );
+
+  /// An album made in zrGallery: its items in the order the user set.
+  static AlbumSource custom(CustomAlbum album) => AlbumSource(
+    id: album.sourceId,
+    name: album.name,
+    icon: Icons.photo_album_rounded,
+    customId: album.id,
+    preview: () async {
+      AssetEntity? first;
+      for (final id in album.assetIds) {
+        first = await MediaRepository.instance.byId(id);
+        if (first != null) break;
+      }
+      return (album.assetIds.length, first);
+    },
+    load: () async* {
+      final found = await Future.wait(
+        List.of(album.assetIds).map(MediaRepository.instance.byId),
+      );
+      yield found.whereType<AssetEntity>().toList();
     },
   );
 

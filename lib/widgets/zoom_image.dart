@@ -10,11 +10,20 @@ class ZoomImage extends StatefulWidget {
     required this.asset,
     this.onZoomChanged,
     this.onTap,
+    this.onDismissUpdate,
+    this.onDismissEnd,
   });
 
   final AssetEntity asset;
   final ValueChanged<bool>? onZoomChanged;
   final VoidCallback? onTap;
+
+  /// Vertical drag while not zoomed: how far the finger moved since the
+  /// drag started, so the viewer can follow it and close.
+  final ValueChanged<double>? onDismissUpdate;
+
+  /// End of that drag, with the vertical speed in pixels per second.
+  final ValueChanged<double>? onDismissEnd;
 
   @override
   State<ZoomImage> createState() => _ZoomImageState();
@@ -30,6 +39,10 @@ class _ZoomImageState extends State<ZoomImage>
   Animation<Matrix4>? _zoomAnimation;
   Offset _doubleTapAt = Offset.zero;
   bool _zoomed = false;
+
+  // Swipe-to-close tracking (one finger, not zoomed, mostly vertical).
+  Offset _drag = Offset.zero;
+  bool? _dismissing;
 
   @override
   void initState() {
@@ -53,6 +66,32 @@ class _ZoomImageState extends State<ZoomImage>
       _zoomed = zoomed;
       widget.onZoomChanged?.call(zoomed);
     }
+  }
+
+  void _start(ScaleStartDetails d) {
+    _drag = Offset.zero;
+    _dismissing = null;
+  }
+
+  void _update(ScaleUpdateDetails d) {
+    if (d.pointerCount != 1 || _zoomed) {
+      if (_dismissing == true) widget.onDismissUpdate?.call(0);
+      _dismissing = false;
+      return;
+    }
+    _drag += d.focalPointDelta;
+    if (_dismissing == null && _drag.distance > 12) {
+      _dismissing = _drag.dy.abs() > _drag.dx.abs() * 1.2;
+    }
+    if (_dismissing == true) widget.onDismissUpdate?.call(_drag.dy);
+  }
+
+  void _end(ScaleEndDetails d) {
+    if (_dismissing == true) {
+      widget.onDismissEnd?.call(d.velocity.pixelsPerSecond.dy);
+    }
+    _dismissing = null;
+    _report();
   }
 
   void _toggleZoom() {
@@ -83,7 +122,9 @@ class _ZoomImageState extends State<ZoomImage>
         transformationController: _transform,
         minScale: 1,
         maxScale: 8,
-        onInteractionEnd: (_) => _report(),
+        onInteractionStart: _start,
+        onInteractionUpdate: _update,
+        onInteractionEnd: _end,
         child: SizedBox.expand(
           child: Stack(
             fit: StackFit.expand,

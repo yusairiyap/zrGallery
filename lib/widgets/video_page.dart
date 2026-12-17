@@ -11,13 +11,13 @@ import '../core/platform.dart';
 import 'glass.dart';
 import 'media.dart';
 
-enum _Drag { none, seek, volume, brightness }
+enum _Drag { none, seek, volume, brightness, dismiss }
 
 /// Full video player:
 /// * pinch to zoom, drag to pan when zoomed (the video is inside an
 ///   InteractiveViewer, just like photos)
-/// * swipe left/right to seek, up/down on the right for volume and on the
-///   left for brightness
+/// * swipe left/right to seek, up/down on the right edge for volume and on
+///   the left edge for brightness, and down in the middle to close
 /// * double-tap the sides to jump 10 s, the middle to zoom
 /// * speed and loop controls
 class VideoPage extends StatefulWidget {
@@ -28,6 +28,9 @@ class VideoPage extends StatefulWidget {
     this.onLockChanged,
     this.chromeVisible = true,
     this.onToggleChrome,
+    this.controlsLift = 0,
+    this.onDismissUpdate,
+    this.onDismissEnd,
   });
 
   final AssetEntity asset;
@@ -40,6 +43,13 @@ class VideoPage extends StatefulWidget {
   final ValueChanged<bool>? onLockChanged;
   final bool chromeVisible;
   final VoidCallback? onToggleChrome;
+
+  /// Extra space under the controls (the viewer's timeline strip).
+  final double controlsLift;
+
+  /// Same as on ZoomImage: a vertical drag in the middle closes the viewer.
+  final ValueChanged<double>? onDismissUpdate;
+  final ValueChanged<double>? onDismissEnd;
 
   @override
   State<VideoPage> createState() => _VideoPageState();
@@ -224,9 +234,12 @@ class _VideoPageState extends State<VideoPage>
       if (_dragTotal.dx.abs() > _dragTotal.dy.abs()) {
         _drag = _Drag.seek;
       } else {
-        _drag = _dragStart.dx > size.width / 2
+        final x = _dragStart.dx / size.width;
+        _drag = x > 0.65
             ? _Drag.volume
-            : _Drag.brightness;
+            : x < 0.35
+            ? _Drag.brightness
+            : _Drag.dismiss;
       }
     }
     switch (_drag) {
@@ -260,6 +273,8 @@ class _VideoPageState extends State<VideoPage>
           Icons.brightness_6_rounded,
           '${(_brightness * 100).round()}%',
         );
+      case _Drag.dismiss:
+        widget.onDismissUpdate?.call(_dragTotal.dy);
       case _Drag.none:
         break;
     }
@@ -267,6 +282,9 @@ class _VideoPageState extends State<VideoPage>
 
   void _gestureEnd(ScaleEndDetails d) {
     if (_drag == _Drag.seek) _c?.seekTo(_seekTarget);
+    if (_drag == _Drag.dismiss) {
+      widget.onDismissEnd?.call(d.velocity.pixelsPerSecond.dy);
+    }
     _drag = _Drag.none;
     _updateZoomed();
   }
@@ -338,8 +356,10 @@ class _VideoPageState extends State<VideoPage>
             left: 12,
             right: 12,
             bottom: widget.chromeVisible
-                ? MediaQuery.paddingOf(context).bottom + 14
-                : -140,
+                ? MediaQuery.paddingOf(context).bottom +
+                      14 +
+                      widget.controlsLift
+                : -220,
             child: _Controls(
               controller: c,
               speed: _speed,

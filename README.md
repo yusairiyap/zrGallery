@@ -8,11 +8,16 @@ glass look in both light and dark mode and a floating glass navigation bar.
 | Area | What it does |
 | --- | --- |
 | Folder backgrounds | Any folder can use one of its photos or videos as a live background. The folder's accent colour is taken from that background. |
-| Tablet view | At 720 dp and wider the floating nav becomes a side rail. At 980 dp and wider, Albums shows the folder list and the open folder side by side. |
+| Tablet view | At 720 dp and wider the floating nav becomes a side rail. At 980 dp and wider, Albums shows the list and the open album side by side, and the line between them can be dragged to resize. |
 | Pan and zoom | Pinch, drag and double-tap zoom on photos and on videos. |
-| Live collage | Select several items, then open them as a live collage. Drag the dividers to resize, long-press and drop to swap tiles, zoom inside a tile, add or remove items, shuffle, rotate the layout, and pick aspect ratio, background, spacing and corners. |
-| Collage presets and export | Save a collage as a preset (Collages tab) and export it as a PNG to `Pictures/zrGallery`. Video tiles are exported as their cover frame. |
+| Live collage | Select several items, then open them as a live collage. It fills the screen edge to edge, and the bars fade away after 3 idle seconds. Pick a ready-made layout (lines, one big tile, grids, mosaics), drag the dividers to resize, long-press and drop to swap tiles, zoom inside a tile, add or remove items, shuffle, rotate, and pick aspect ratio, background, spacing and corners. |
+| Custom albums | Make albums inside zrGallery, add items from any folder or from the viewer, move or remove them, and hold and drag to arrange the order. Albums only list items, so no files are moved. |
+| Hide from list | Long-press any album or folder to hide it from the Albums tab. Settings > Hidden albums shows it again. |
+| Collage presets and export | Save a collage as a preset (Collages tab), group presets in folders, and export a collage as a PNG to `Pictures/zrGallery`. Video tiles are exported as their cover frame. |
 | Smart albums | Recent, Videos, Screenshots and Favorites. |
+| Viewer | Title first, then date, time, size and length with icons. A floating timeline strip jumps to any item. Swipe down to close. |
+| Smooth motion | Predictive back on Android 14+, animated tab switches, shimmer placeholders while thumbnails load, high refresh rate (90/120 Hz) where the screen supports it. |
+| Backup and restore | Settings > Backup saves albums, collages, backgrounds, favourites, vault list and settings to a JSON file. Restore finds each photo again by name, size and date, so it works on a new phone too. |
 | Video player | Swipe left or right to seek, swipe up or down on the right for volume and on the left for brightness, double-tap the sides to jump 10 seconds, speed from 0.25x to 3x, loop. |
 | Hidden vault | Hide items or whole folders behind the fingerprint or device lock. The vault locks again when the app goes to the background. |
 | Slideshow | Crossfades with an optional Ken Burns pan, plays videos to the end, and can loop a song from the device. |
@@ -33,12 +38,17 @@ lib/
     platform.dart           Keep-screen-on channel, duration formatting
   data/
     app_settings.dart       AppSettings (ChangeNotifier, saved with shared_preferences) and AppScope
-    media_repository.dart   MediaRepository over photo_manager, AlbumSource for folders and smart albums
+    media_repository.dart   MediaRepository over photo_manager, AlbumSource for folders, smart and custom albums
+    backup.dart             Backup to and restore from a JSON file
   models/
     collage.dart            Collage layout as a binary split tree, style, presets (JSON)
+    collage_layouts.dart    Ready-made layouts for any number of items
+    custom_album.dart       Custom albums, collage folders, list reorder helper
   widgets/
     glass.dart              Glass panel, glass icon button, coloured backdrop, toast
     glass_nav.dart          Floating glass navigation (bottom bar or side rail)
+    sheets.dart             Glass action sheets, name prompt, album picker
+    shimmer.dart            Loading shimmer and soft fade-in images
     media.dart              Thumbnails, grid tiles, looping video, folder background and accent
     album_card.dart         Folder and smart-album cards
     zoom_image.dart         Pan and zoom image with double-tap zoom

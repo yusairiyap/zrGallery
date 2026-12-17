@@ -29,6 +29,7 @@ dependencies:
   # Slideshow music.
   audioplayers: ^6.8.1
   path_provider: ^2.1.5
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:

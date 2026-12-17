@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -9,6 +11,7 @@ import '../core/app_theme.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import '../models/collage.dart';
+import '../models/collage_layouts.dart';
 import '../widgets/collage_view.dart';
 import '../widgets/glass.dart';
 import '../widgets/media.dart';
@@ -17,6 +20,10 @@ import 'asset_picker.dart';
 /// The live collage: photos and videos side by side, playing at the same
 /// time. Drag the white handles to resize, long-press a tile and drop it on
 /// another to swap, pinch inside a tile to zoom, tap a video to hear it.
+///
+/// The screen is immersive: the collage fills the screen edge to edge and
+/// the top bar and the floating tools fade away after a few idle seconds.
+/// Any touch brings them back.
 class CollageScreen extends StatefulWidget {
   const CollageScreen({super.key, this.ids = const [], this.preset});
 
@@ -48,7 +55,12 @@ class _CollageScreenState extends State<CollageScreen> {
   CollageNode? _unmuted;
   String? _presetId;
   String _name = 'New collage';
+  String? _folderId;
   final _canvasKey = GlobalKey();
+
+  bool _bars = true;
+  Timer? _idle;
+  static const _idleDelay = Duration(seconds: 3);
 
   @override
   void initState() {
@@ -59,10 +71,37 @@ class _CollageScreenState extends State<CollageScreen> {
       _style = preset.style;
       _presetId = preset.id;
       _name = preset.name;
+      _folderId = preset.folderId;
       _editing = false;
     } else if (widget.ids.isNotEmpty) {
       _root = CollageNode.balanced(widget.ids, Axis.vertical);
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _poke();
+    });
+  }
+
+  @override
+  void dispose() {
+    _idle?.cancel();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  /// Shows the bars and restarts the idle timer.
+  void _poke() {
+    _idle?.cancel();
+    if (!_bars) {
+      setState(() => _bars = true);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+    _idle = Timer(_idleDelay, () {
+      if (!mounted || _root == null || _exporting) return;
+      // Sheets and dialogs keep the bars up.
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return _poke();
+      setState(() => _bars = false);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    });
   }
 
   Axis get _rootAxis {
@@ -94,18 +133,74 @@ class _CollageScreenState extends State<CollageScreen> {
     });
   }
 
+  /// Shuffles which item sits in which tile, keeping the layout.
   void _shuffle() {
-    final ids = _root?.ids ?? const <String>[];
-    if (ids.isEmpty) return;
-    final random = Random();
-    ids.shuffle(random);
+    final root = _root;
+    if (root == null) return;
+    final ids = root.ids..shuffle(Random());
     setState(() {
       _unmuted = null;
-      _root = CollageNode.balanced(
-        ids,
-        random.nextBool() ? Axis.horizontal : Axis.vertical,
-      );
+      root.fillWith(ids);
     });
+  }
+
+  void _openLayouts() {
+    final root = _root;
+    if (root == null) return;
+    final ids = root.ids;
+    final layouts = CollageLayouts.forItems(ids);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Glass(
+            strong: true,
+            radius: 28,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Layouts for ${ids.length} items',
+                  style: Theme.of(sheet).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'You can still drag the lines after picking one',
+                  style: TextStyle(color: sheet.onGlassMuted, fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 112,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: layouts.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (context, i) => GestureDetector(
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        setState(() {
+                          _unmuted = null;
+                          _root = layouts[i];
+                        });
+                      },
+                      child: _LayoutThumb(
+                        node: layouts[i],
+                        aspect: _style.aspect == 0 ? 0.62 : _style.aspect,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _rotate() {
@@ -162,6 +257,7 @@ class _CollageScreenState extends State<CollageScreen> {
             root: preset.root,
             style: preset.style,
             createdAt: DateTime.now(),
+            folderId: _folderId,
           );
     settings.saveCollage(saved);
     setState(() {
@@ -379,107 +475,226 @@ class _CollageScreenState extends State<CollageScreen> {
       );
     }
 
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const AppBackdrop(),
-          if (canvasColor != null) ColoredBox(color: canvasColor),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              8,
-              padding.top + 70,
-              8,
-              padding.bottom + 96,
+    const fade = Duration(milliseconds: 320);
+    final bars = _bars || root == null;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _poke(),
+      child: Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const AppBackdrop(),
+            if (canvasColor != null) ColoredBox(color: canvasColor),
+            // Edge to edge: the collage uses the whole screen and the bars
+            // float over it.
+            AnimatedPadding(
+              duration: fade,
+              curve: Curves.easeOutCubic,
+              padding: root == null
+                  ? EdgeInsets.fromLTRB(
+                      8,
+                      padding.top + 70,
+                      8,
+                      padding.bottom + 96,
+                    )
+                  : EdgeInsets.zero,
+              child: canvas,
             ),
-            child: canvas,
-          ),
-          Positioned(
-            left: 12,
-            right: 12,
-            top: padding.top + 10,
-            child: Row(
-              children: [
-                GlassIconButton(
-                  icon: Icons.arrow_back_rounded,
-                  onPressed: () => Navigator.maybePop(context),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: canvasColor == Colors.black
-                          ? Colors.white
-                          : context.onGlass,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
+            // Soft shade under the top bar so it reads on any photo.
+            IgnorePointer(
+              child: AnimatedOpacity(
+                duration: fade,
+                opacity: bars && root != null ? 1 : 0,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Container(
+                    height: padding.top + 90,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x66000000), Color(0x00000000)],
+                      ),
                     ),
                   ),
                 ),
-                GlassIconButton(
-                  icon: Icons.bookmark_add_rounded,
-                  tooltip: 'Save collage',
-                  onPressed: root == null ? null : _save,
-                ),
-                const SizedBox(width: 8),
-                GlassIconButton(
-                  icon: _exporting
-                      ? Icons.hourglass_top_rounded
-                      : Icons.ios_share_rounded,
-                  tooltip: 'Export as image',
-                  onPressed: root == null ? null : _export,
-                ),
-              ],
+              ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: padding.bottom + 16,
-            child: Center(
-              child: Glass(
-                radius: 32,
-                strong: true,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _Tool(
-                      icon: Icons.add_photo_alternate_rounded,
-                      label: 'Add',
-                      onTap: _add,
-                    ),
-                    _Tool(
-                      icon: Icons.shuffle_rounded,
-                      label: 'Shuffle',
-                      onTap: _shuffle,
-                    ),
-                    _Tool(
-                      icon: Icons.screen_rotation_alt_rounded,
-                      label: 'Rotate',
-                      onTap: _rotate,
-                    ),
-                    _Tool(
-                      icon: Icons.palette_rounded,
-                      label: 'Style',
-                      onTap: _openStyle,
-                    ),
-                    _Tool(
-                      icon: _editing ? Icons.check_rounded : Icons.edit_rounded,
-                      label: _editing ? 'Done' : 'Edit',
-                      active: _editing,
-                      onTap: () => setState(() => _editing = !_editing),
-                    ),
-                  ],
+            AnimatedPositioned(
+              duration: fade,
+              curve: Curves.easeOutCubic,
+              left: 12,
+              right: 12,
+              top: bars ? padding.top + 10 : -80,
+              child: AnimatedOpacity(
+                duration: fade,
+                opacity: bars ? 1 : 0,
+                child: IgnorePointer(
+                  ignoring: !bars,
+                  child: Row(
+                    children: [
+                      GlassIconButton(
+                        icon: Icons.arrow_back_rounded,
+                        onPressed: () => Navigator.maybePop(context),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: root != null || canvasColor == Colors.black
+                                ? Colors.white
+                                : context.onGlass,
+                            shadows: const [
+                              Shadow(color: Colors.black54, blurRadius: 8),
+                            ],
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ),
+                      GlassIconButton(
+                        icon: Icons.bookmark_add_rounded,
+                        tooltip: 'Save collage',
+                        onPressed: root == null ? null : _save,
+                      ),
+                      const SizedBox(width: 8),
+                      GlassIconButton(
+                        icon: _exporting
+                            ? Icons.hourglass_top_rounded
+                            : Icons.ios_share_rounded,
+                        tooltip: 'Export as image',
+                        onPressed: root == null ? null : _export,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+            AnimatedPositioned(
+              duration: fade,
+              curve: Curves.easeOutCubic,
+              left: 0,
+              right: 0,
+              bottom: bars ? padding.bottom + 16 : -110,
+              child: AnimatedOpacity(
+                duration: fade,
+                opacity: bars ? 1 : 0,
+                child: IgnorePointer(
+                  ignoring: !bars,
+                  child: Center(
+                    child: Glass(
+                      radius: 32,
+                      strong: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _Tool(
+                            icon: Icons.add_photo_alternate_rounded,
+                            label: 'Add',
+                            onTap: _add,
+                          ),
+                          _Tool(
+                            icon: Icons.auto_awesome_mosaic_rounded,
+                            label: 'Layout',
+                            onTap: _openLayouts,
+                          ),
+                          _Tool(
+                            icon: Icons.shuffle_rounded,
+                            label: 'Shuffle',
+                            onTap: _shuffle,
+                          ),
+                          _Tool(
+                            icon: Icons.screen_rotation_alt_rounded,
+                            label: 'Rotate',
+                            onTap: _rotate,
+                          ),
+                          _Tool(
+                            icon: Icons.palette_rounded,
+                            label: 'Style',
+                            onTap: _openStyle,
+                          ),
+                          _Tool(
+                            icon: _editing
+                                ? Icons.check_rounded
+                                : Icons.edit_rounded,
+                            label: _editing ? 'Done' : 'Edit',
+                            active: _editing,
+                            onTap: () => setState(() => _editing = !_editing),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Small preview of a layout: one rounded box per tile.
+class _LayoutThumb extends StatelessWidget {
+  const _LayoutThumb({required this.node, required this.aspect});
+
+  final CollageNode node;
+  final double aspect;
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: aspect.clamp(0.5, 1.8),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: context.onGlass.withValues(alpha: 0.08),
+          border: Border.all(
+            color: context.onGlassMuted.withValues(alpha: 0.4),
+          ),
+        ),
+        child: _box(context, node),
+      ),
+    );
+  }
+
+  Widget _box(BuildContext context, CollageNode n) {
+    if (n.isLeaf) {
+      return Padding(
+        padding: const EdgeInsets.all(1.5),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(5),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                context.accent.withValues(alpha: 0.75),
+                context.accent.withValues(alpha: 0.4),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final a = (n.ratio * 1000).round().clamp(1, 999);
+    return Flex(
+      direction: n.axis!,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(flex: a, child: _box(context, n.first!)),
+        Expanded(flex: 1000 - a, child: _box(context, n.second!)),
+      ],
     );
   }
 }

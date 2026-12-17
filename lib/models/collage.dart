@@ -110,6 +110,14 @@ class CollageNode {
   }
 
   CollageNode clone() => fromJson(toJson());
+
+  /// Puts [ids] into the existing tiles in order, keeping the layout shape.
+  void fillWith(List<String> ids) {
+    final tiles = leaves;
+    for (var i = 0; i < tiles.length && i < ids.length; i++) {
+      tiles[i].assetId = ids[i];
+    }
+  }
 }
 
 /// Look-and-feel options of a collage.
@@ -168,6 +176,7 @@ class CollagePreset {
     required this.root,
     required this.style,
     required this.createdAt,
+    this.folderId,
   });
 
   factory CollagePreset.create(
@@ -188,12 +197,16 @@ class CollagePreset {
   CollageStyle style;
   final DateTime createdAt;
 
+  /// The Collages-tab folder this preset sits in, or null for the top level.
+  String? folderId;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'root': root.toJson(),
     'style': style.toJson(),
     'createdAt': createdAt.millisecondsSinceEpoch,
+    if (folderId != null) 'folder': folderId,
   };
 
   static CollagePreset fromJson(Map<String, dynamic> j) => CollagePreset(
@@ -202,5 +215,6 @@ class CollagePreset {
     root: CollageNode.fromJson(Map<String, dynamic>.from(j['root'] as Map)),
     style: CollageStyle.fromJson(Map<String, dynamic>.from(j['style'] as Map)),
     createdAt: DateTime.fromMillisecondsSinceEpoch(j['createdAt'] as int),
+    folderId: j['folder'] as String?,
   );
 }

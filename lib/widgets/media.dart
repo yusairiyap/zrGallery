@@ -9,6 +9,7 @@ import '../core/app_theme.dart';
 import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
+import 'shimmer.dart';
 
 /// Image provider for a thumbnail of a photo or video, sized [size] px.
 ImageProvider thumbProvider(AssetEntity asset, {int size = 360}) {
@@ -59,19 +60,9 @@ class AssetTile extends StatelessWidget {
     final settings = AppScope.of(context);
     final isVideo = asset.type == AssetType.video;
     final fav = settings.isFavorite(asset.id);
-    Widget image = Image(
+    Widget image = SoftImage(
       image: keepShape ? thumbProvider(asset, size: 420) : squareThumb(asset),
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
-      frameBuilder: (context, child, frame, sync) => AnimatedOpacity(
-        opacity: frame == null && !sync ? 0 : 1,
-        duration: const Duration(milliseconds: 220),
-        child: child,
-      ),
-      errorBuilder: (_, _, _) => const ColoredBox(
-        color: Colors.black26,
-        child: Icon(Icons.broken_image_outlined, color: Colors.white54),
-      ),
+      radius: radius,
     );
     if (keepShape) {
       final ratio = asset.orientatedHeight == 0
@@ -92,6 +83,21 @@ class AssetTile extends StatelessWidget {
             fit: keepShape ? StackFit.loose : StackFit.expand,
             children: [
               if (keepShape) image else Positioned.fill(child: image),
+              // Soft edge: a faint light rim so tiles don't look cut out.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                        selected ? radius + 8 : radius,
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               if (isVideo)
                 Positioned(
                   left: 6,
@@ -319,18 +325,12 @@ class AssetFill extends StatelessWidget {
                     ),
                   ),
                 )
-              : const SizedBox.expand();
+              : const Shimmer(radius: 0);
         }
         if (asset.type == AssetType.video && animateVideo) {
           return LoopingVideo(asset: asset, muted: muted);
         }
-        return Image(
-          image: thumbProvider(asset, size: size),
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          width: double.infinity,
-          height: double.infinity,
-        );
+        return SoftImage(image: thumbProvider(asset, size: size), radius: 0);
       },
     );
   }

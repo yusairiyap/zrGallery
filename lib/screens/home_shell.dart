@@ -119,8 +119,30 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell>
+    with SingleTickerProviderStateMixin {
   int _index = 0;
+  int _previous = 0;
+  late final AnimationController _switch = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    value: 1,
+  );
+
+  @override
+  void dispose() {
+    _switch.dispose();
+    super.dispose();
+  }
+
+  void _select(int i) {
+    if (i == _index) return;
+    setState(() {
+      _previous = _index;
+      _index = i;
+    });
+    _switch.forward(from: 0);
+  }
 
   static const _items = [
     NavItem(
@@ -150,7 +172,7 @@ class _HomeShellState extends State<HomeShell> {
       items: _items,
       index: _index,
       vertical: tablet,
-      onChanged: (i) => setState(() => _index = i),
+      onChanged: _select,
     );
     return Scaffold(
       body: Stack(
@@ -159,7 +181,13 @@ class _HomeShellState extends State<HomeShell> {
           const AppBackdrop(),
           Padding(
             padding: EdgeInsets.only(left: tablet ? 108 : 0),
-            child: IndexedStack(index: _index, children: pages),
+            child: _TabStack(
+              index: _index,
+              previous: _previous,
+              animation: _switch,
+              vertical: tablet,
+              children: pages,
+            ),
           ),
           if (tablet)
             Positioned(
@@ -179,6 +207,65 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Keeps every tab alive (like IndexedStack) but cross-fades and slides
+/// between them, in the direction of the tab that was picked.
+class _TabStack extends StatelessWidget {
+  const _TabStack({
+    required this.index,
+    required this.previous,
+    required this.animation,
+    required this.vertical,
+    required this.children,
+  });
+
+  final int index;
+  final int previous;
+  final Animation<double> animation;
+  final bool vertical;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) {
+        final t = Curves.easeOutCubic.transform(animation.value);
+        final dir = index >= previous ? 1.0 : -1.0;
+        final animating = animation.value < 1;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var i = 0; i < children.length; i++)
+              _wrap(i, t, dir, animating),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _wrap(int i, double t, double dir, bool animating) {
+    final child = KeyedSubtree(key: ValueKey(i), child: children[i]);
+    final isCurrent = i == index;
+    final isLeaving = animating && i == previous && previous != index;
+    if (!isCurrent && !isLeaving) {
+      return Offstage(child: TickerMode(enabled: false, child: child));
+    }
+    final shift = 0.05 * dir;
+    final offset = isCurrent ? shift * (1 - t) : -shift * t * 0.6;
+    final opacity = isCurrent ? t : 1 - t;
+    return IgnorePointer(
+      ignoring: !isCurrent,
+      child: Opacity(
+        opacity: opacity.clamp(0, 1),
+        child: FractionalTranslation(
+          translation: vertical ? Offset(0, offset) : Offset(offset, 0),
+          child: child,
+        ),
       ),
     );
   }

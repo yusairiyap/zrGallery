@@ -3,15 +3,126 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../core/app_theme.dart';
 import '../data/app_settings.dart';
+import '../data/backup.dart';
 import '../data/media_repository.dart';
 import '../widgets/album_card.dart';
 import '../widgets/glass.dart';
+import '../widgets/sheets.dart';
 import 'home_shell.dart';
 import 'vault_screen.dart';
 
 /// Fourth tab: look and feel, slideshow and vault.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
+
+  Future<void> _showHiddenAlbums(BuildContext context) async {
+    final settings = AppScope.read(context);
+    final folders = await MediaRepository.instance.folders();
+    if (!context.mounted) return;
+    String nameOf(String id) {
+      if (id.startsWith('custom:')) {
+        return settings.customAlbum(id.substring(7))?.name ?? 'Album';
+      }
+      for (final f in folders) {
+        if (f.id == id) return f.name;
+      }
+      return 'Folder';
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Glass(
+            strong: true,
+            radius: 28,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: ListenableBuilder(
+              listenable: settings,
+              builder: (sheet, _) {
+                final ids = settings.listHiddenAlbums.toList();
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ListTile(
+                      title: Text(
+                        'Hidden albums',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text('Hidden from the Albums tab, not locked'),
+                    ),
+                    if (ids.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text('Nothing hidden'),
+                      ),
+                    for (final id in ids)
+                      ListTile(
+                        leading: Icon(
+                          id.startsWith('custom:')
+                              ? Icons.photo_album_rounded
+                              : Icons.folder_rounded,
+                        ),
+                        title: Text(nameOf(id)),
+                        trailing: TextButton.icon(
+                          icon: const Icon(Icons.visibility_rounded),
+                          label: const Text('Show'),
+                          onPressed: () => settings.setListHidden(id, false),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _backup(BuildContext context) async {
+    final settings = AppScope.read(context);
+    try {
+      final saved = await BackupService.export(settings);
+      if (context.mounted && saved) {
+        showGlassToast(context, 'Backup saved');
+      }
+    } catch (e) {
+      if (context.mounted) showGlassToast(context, 'Could not save backup: $e');
+    }
+  }
+
+  Future<void> _restore(BuildContext context) async {
+    final settings = AppScope.read(context);
+    final ok = await confirm(
+      context,
+      title: 'Restore from backup?',
+      message:
+          'Your albums, collages, backgrounds, favourites, vault list and '
+          'settings will be replaced by the ones in the file. '
+          'Photos and videos are not touched.',
+      action: 'Pick file',
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      final report = await BackupService.restore(settings);
+      if (!context.mounted || report == null) return;
+      showGlassToast(
+        context,
+        report.missing == 0
+            ? 'Restored. All ${report.items} items found.'
+            : 'Restored. ${report.missing} of ${report.items} items are not '
+                  'on this phone.',
+      );
+    } on FormatException catch (e) {
+      if (context.mounted) showGlassToast(context, e.message);
+    } catch (e) {
+      if (context.mounted) showGlassToast(context, 'Could not restore: $e');
+    }
+  }
 
   Future<void> _pickMusic(BuildContext context) async {
     final settings = AppScope.read(context);
@@ -145,6 +256,41 @@ class SettingsScreen extends StatelessWidget {
                       onPressed: () => s.setMusic(null, null),
                     ),
               onTap: () => _pickMusic(context),
+            ),
+          ],
+        ),
+        _Section(
+          title: 'Albums',
+          children: [
+            ListTile(
+              leading: const Icon(Icons.visibility_off_rounded),
+              title: const Text('Hidden albums'),
+              subtitle: Text(
+                s.listHiddenAlbums.isEmpty
+                    ? 'None. Long-press an album to hide it.'
+                    : '${s.listHiddenAlbums.length} hidden from the list',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _showHiddenAlbums(context),
+            ),
+          ],
+        ),
+        _Section(
+          title: 'Backup',
+          children: [
+            ListTile(
+              leading: const Icon(Icons.cloud_upload_rounded),
+              title: const Text('Back up'),
+              subtitle: const Text(
+                'Save albums, collages and settings to a file',
+              ),
+              onTap: () => _backup(context),
+            ),
+            ListTile(
+              leading: const Icon(Icons.settings_backup_restore_rounded),
+              title: const Text('Restore'),
+              subtitle: const Text('Load a zrGallery backup file'),
+              onTap: () => _restore(context),
             ),
           ],
         ),
