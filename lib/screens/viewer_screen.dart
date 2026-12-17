@@ -496,10 +496,17 @@ class _TopBar extends StatelessWidget {
         ),
     ];
 
+    // Smaller round buttons in a narrow window, so the title keeps room.
+    final small = MediaQuery.sizeOf(context).width < 360;
+    final buttonSize = small ? 38.0 : 44.0;
     return Row(
       children: [
-        GlassIconButton(icon: Icons.arrow_back_rounded, onPressed: onBack),
-        const SizedBox(width: 10),
+        GlassIconButton(
+          icon: Icons.arrow_back_rounded,
+          size: buttonSize,
+          onPressed: onBack,
+        ),
+        SizedBox(width: small ? 6 : 10),
         Expanded(
           child: Glass(
             radius: 22,
@@ -507,7 +514,9 @@ class _TopBar extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, box) {
                 // Keep about 140 px for the title and 64 for the counter.
-                var budget = box.maxWidth - 140 - 64;
+                // In a very narrow window the counter goes too.
+                final showPosition = box.maxWidth >= 200;
+                var budget = box.maxWidth - 140 - (showPosition ? 64 : 0);
                 final shown = <Widget>[];
                 for (final (width, widget) in details) {
                   if (width > budget) break;
@@ -545,25 +554,26 @@ class _TopBar extends StatelessWidget {
                         ),
                       ),
                       ...shown,
-                      Container(
-                        margin: const EdgeInsets.only(left: 12),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.accent.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          position,
-                          style: TextStyle(
-                            color: context.onGlass,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
+                      if (showPosition)
+                        Container(
+                          margin: const EdgeInsets.only(left: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: context.accent.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            position,
+                            style: TextStyle(
+                              color: context.onGlass,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 );
@@ -571,7 +581,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        SizedBox(width: small ? 6 : 10),
         Column(
           children: [
             GlassIconButton(
@@ -580,11 +590,12 @@ class _TopBar extends StatelessWidget {
                   : Icons.favorite_border_rounded,
               active: favorite,
               tooltip: 'Favorite',
+              size: buttonSize,
               onPressed: onFavorite,
             ),
           ],
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: small ? 4 : 8),
         menu,
       ],
     );

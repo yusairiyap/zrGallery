@@ -28,12 +28,16 @@ class GlassNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // In a narrow window the selected label hides and the buttons tighten.
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = !vertical && width < 340;
     final children = [
       for (var i = 0; i < items.length; i++)
         _NavButton(
           item: items[i],
           selected: i == index,
           vertical: vertical,
+          compact: compact,
           onTap: () => onChanged(i),
         ),
     ];
@@ -55,11 +59,13 @@ class _NavButton extends StatelessWidget {
     required this.selected,
     required this.vertical,
     required this.onTap,
+    this.compact = false,
   });
 
   final NavItem item;
   final bool selected;
   final bool vertical;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -91,7 +97,7 @@ class _NavButton extends StatelessWidget {
           padding: vertical
               ? const EdgeInsets.symmetric(horizontal: 10, vertical: 12)
               : EdgeInsets.symmetric(
-                  horizontal: selected ? 18 : 14,
+                  horizontal: compact ? 12 : (selected ? 18 : 14),
                   vertical: 12,
                 ),
           decoration: BoxDecoration(
@@ -124,7 +130,7 @@ class _NavButton extends StatelessWidget {
                     AnimatedSize(
                       duration: const Duration(milliseconds: 280),
                       curve: Curves.easeOutCubic,
-                      child: selected
+                      child: selected && !compact
                           ? Padding(
                               padding: const EdgeInsets.only(left: 8),
                               child: label,

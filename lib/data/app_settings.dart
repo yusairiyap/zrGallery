@@ -78,6 +78,10 @@ class AppSettings extends ChangeNotifier {
   /// instead of changing brightness and volume.
   bool videoSwipeCloses = false;
 
+  /// When on, swiping left or right on a video goes to the next or previous
+  /// file, like photos. Off keeps the old swipe-to-seek.
+  bool videoSwipePages = true;
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     _read();
@@ -124,6 +128,7 @@ class AppSettings extends ChangeNotifier {
     accentColor = _prefs.getInt('accentColor');
     appBackground = _prefs.getString('appBackground') ?? 'default';
     videoSwipeCloses = _prefs.getBool('videoSwipeCloses') ?? false;
+    videoSwipePages = _prefs.getBool('videoSwipePages') ?? true;
   }
 
   List<T> _list<T>(String key, T Function(Map<String, dynamic>) parse) {
@@ -157,7 +162,7 @@ class AppSettings extends ChangeNotifier {
   }
 
   void setColumns(int value) {
-    columns = value.clamp(2, 6);
+    columns = value.clamp(1, 8);
     _prefs.setInt('columns', columns);
     _changed();
   }
@@ -492,6 +497,12 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  void setVideoSwipePages(bool value) {
+    videoSwipePages = value;
+    _prefs.setBool('videoSwipePages', value);
+    _changed();
+  }
+
   void setGlassBlur(bool value) {
     glassBlur = value;
     _prefs.setBool('glassBlur', value);
@@ -569,6 +580,7 @@ class AppSettings extends ChangeNotifier {
     'accentColor',
     'appBackground',
     'videoSwipeCloses',
+    'videoSwipePages',
   ];
 
   /// Every saved setting as one JSON-ready map.

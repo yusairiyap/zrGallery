@@ -225,11 +225,12 @@ class SettingsScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.grid_on_rounded),
               title: Text('Grid columns: ${s.columns}'),
+              // Pinching an album's grid changes this too.
               subtitle: Slider(
                 value: s.columns.toDouble(),
-                min: 2,
-                max: 6,
-                divisions: 4,
+                min: 1,
+                max: 8,
+                divisions: 7,
                 onChanged: (v) => s.setColumns(v.round()),
               ),
             ),
@@ -265,6 +266,15 @@ class SettingsScreen extends StatelessWidget {
               ),
               value: s.videoSwipeCloses,
               onChanged: s.setVideoSwipeCloses,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.swipe_rounded),
+              title: const Text('Swipe sideways for next or previous'),
+              subtitle: const Text(
+                'Like photos. Off makes sideways swipes skip through the video',
+              ),
+              value: s.videoSwipePages,
+              onChanged: s.setVideoSwipePages,
             ),
           ],
         ),

@@ -267,7 +267,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
 
     final list = LayoutBuilder(
       builder: (context, box) {
-        final columns = (box.maxWidth / 190).floor().clamp(2, 6);
+        final columns = cardColumns(box.maxWidth);
         return CustomScrollView(
           key: _edge.viewKey,
           controller: _scroll,

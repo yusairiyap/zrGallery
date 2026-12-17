@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -60,6 +62,60 @@ class _AlbumScreenState extends State<AlbumScreen> {
   /// Drag-to-arrange mode, only for albums made in zrGallery.
   bool _arranging = false;
   String? _loadedSignature;
+
+  /// Holding an empty spot fades the items out to show the background.
+  bool _peek = false;
+
+  // Pinch on the grid to change how many columns it has.
+  final Map<int, Offset> _touches = {};
+  double? _pinchStart;
+  int _pinchBase = 3;
+  bool get _pinching => _pinchStart != null;
+
+  void _setPeek(bool value) {
+    if (_peek == value) return;
+    if (value && (_selecting || _arranging)) return;
+    if (value) HapticFeedback.mediumImpact();
+    setState(() => _peek = value);
+  }
+
+  double _spread() {
+    final p = _touches.values.take(2).toList();
+    return (p[0] - p[1]).distance;
+  }
+
+  void _pointerDown(PointerDownEvent e) {
+    _touches[e.pointer] = e.position;
+    if (_touches.length == 2 && !_arranging) {
+      setState(() {
+        _pinchStart = math.max(_spread(), 1);
+        _pinchBase = AppScope.read(context).columns;
+      });
+    }
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    if (!_touches.containsKey(e.pointer)) return;
+    _touches[e.pointer] = e.position;
+    final start = _pinchStart;
+    if (start == null || _touches.length < 2) return;
+    // Spreading the fingers makes tiles bigger (fewer columns), pinching
+    // in makes them smaller. One column step for every 35% of change.
+    final steps = (math.log(_spread() / start) / math.log(1.35)).round();
+    final target = (_pinchBase - steps).clamp(1, 8);
+    final settings = AppScope.read(context);
+    if (target != settings.columns) {
+      HapticFeedback.selectionClick();
+      settings.setColumns(target);
+    }
+  }
+
+  void _pointerUp(PointerEvent e) {
+    _touches.remove(e.pointer);
+    if (_touches.length < 2 && _pinchStart != null) {
+      setState(() => _pinchStart = null);
+    }
+  }
 
   bool get _selecting => _selected.isNotEmpty;
   String? get _customId => widget.source.customId;
@@ -409,37 +465,48 @@ class _AlbumScreenState extends State<AlbumScreen> {
         }
 
         final gap = 4.0;
-        return CustomScrollView(
+        Widget holdToPeek(Widget child) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPressStart: (_) => _setPeek(true),
+          onLongPressEnd: (_) => _setPeek(false),
+          onLongPressCancel: () => _setPeek(false),
+          child: child,
+        );
+        final view = CustomScrollView(
           key: _edge.viewKey,
           controller: _scroll,
+          physics: _pinching ? const NeverScrollableScrollPhysics() : null,
           slivers: [
-            SliverToBoxAdapter(child: SizedBox(height: top + 76)),
+            SliverToBoxAdapter(child: holdToPeek(SizedBox(height: top + 76))),
             SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  background == null ? 8 : 120,
-                  20,
-                  16,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.source.name,
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1,
-                        color: context.onGlass,
+              child: holdToPeek(
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    background == null ? 8 : 120,
+                    20,
+                    16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.source.name,
+                        style: Theme.of(context).textTheme.displaySmall
+                            ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -1,
+                              color: context.onGlass,
+                            ),
                       ),
-                    ),
-                    Text(
-                      _loading && visible.isEmpty
-                          ? 'Loading…'
-                          : '${visible.length} items',
-                      style: TextStyle(color: context.onGlassMuted),
-                    ),
-                  ],
+                      Text(
+                        _loading && visible.isEmpty
+                            ? 'Loading…'
+                            : '${visible.length} items',
+                        style: TextStyle(color: context.onGlassMuted),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -448,7 +515,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 masonry ? 10 : 6,
                 0,
                 masonry ? 10 : 6,
-                bottom + 110,
+                0,
               ),
               sliver: _loading && visible.isEmpty
                   ? SliverGrid.builder(
@@ -478,7 +545,24 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       itemBuilder: (context, i) => tile(i),
                     ),
             ),
+            // The empty space under the last row: hold it to peek too.
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: holdToPeek(SizedBox(height: bottom + 110)),
+            ),
           ],
+        );
+        return Listener(
+          onPointerDown: _pointerDown,
+          onPointerMove: _pointerMove,
+          onPointerUp: _pointerUp,
+          onPointerCancel: _pointerUp,
+          child: AnimatedOpacity(
+            opacity: _peek ? 0 : 1,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: view,
+          ),
         );
       },
     );
@@ -508,77 +592,83 @@ class _AlbumScreenState extends State<AlbumScreen> {
               left: 12,
               right: 12,
               top: top + 10,
-              child: Row(
-                children: [
-                  if (_arranging)
-                    GlassIconButton(
-                      icon: Icons.check_rounded,
-                      tooltip: 'Done',
-                      active: true,
-                      onPressed: () => setState(() => _arranging = false),
-                    )
-                  else if (_selecting)
-                    GlassIconButton(
-                      icon: Icons.close_rounded,
-                      onPressed: () => setState(_selected.clear),
-                    )
-                  else if (!widget.embedded)
-                    GlassIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      onPressed: () => Navigator.maybePop(context),
-                    ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: AnimatedOpacity(
-                      opacity: _selecting || _arranging ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Text(
-                        _arranging
-                            ? 'Hold and drag to arrange'
-                            : '${_selected.length} selected',
-                        style: TextStyle(
-                          color: context.onGlass,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 17,
+              child: AnimatedOpacity(
+                opacity: _peek ? 0 : 1,
+                duration: const Duration(milliseconds: 220),
+                child: Row(
+                  children: [
+                    if (_arranging)
+                      GlassIconButton(
+                        icon: Icons.check_rounded,
+                        tooltip: 'Done',
+                        active: true,
+                        onPressed: () => setState(() => _arranging = false),
+                      )
+                    else if (_selecting)
+                      GlassIconButton(
+                        icon: Icons.close_rounded,
+                        onPressed: () => setState(_selected.clear),
+                      )
+                    else if (!widget.embedded)
+                      GlassIconButton(
+                        icon: Icons.arrow_back_rounded,
+                        onPressed: () => Navigator.maybePop(context),
+                      ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AnimatedOpacity(
+                        opacity: _selecting || _arranging ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          _arranging
+                              ? 'Hold and drag to arrange'
+                              : '${_selected.length} selected',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.onGlass,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 17,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  if (_arranging)
-                    const SizedBox.shrink()
-                  else if (_selecting)
-                    GlassIconButton(
-                      icon: Icons.select_all_rounded,
-                      tooltip: 'Select all',
-                      onPressed: () => setState(
-                        () => _selected.addAll(visible.map((a) => a.id)),
+                    if (_arranging)
+                      const SizedBox.shrink()
+                    else if (_selecting)
+                      GlassIconButton(
+                        icon: Icons.select_all_rounded,
+                        tooltip: 'Select all',
+                        onPressed: () => setState(
+                          () => _selected.addAll(visible.map((a) => a.id)),
+                        ),
+                      )
+                    else ...[
+                      GlassIconButton(
+                        icon: settings.masonry
+                            ? Icons.grid_view_rounded
+                            : Icons.dashboard_rounded,
+                        tooltip: settings.masonry
+                            ? 'Uniform grid'
+                            : 'Masonry grid',
+                        onPressed: () => settings.setMasonry(!settings.masonry),
                       ),
-                    )
-                  else ...[
-                    GlassIconButton(
-                      icon: settings.masonry
-                          ? Icons.grid_view_rounded
-                          : Icons.dashboard_rounded,
-                      tooltip: settings.masonry
-                          ? 'Uniform grid'
-                          : 'Masonry grid',
-                      onPressed: () => settings.setMasonry(!settings.masonry),
-                    ),
-                    const SizedBox(width: 8),
-                    GlassIconButton(
-                      icon: Icons.slideshow_rounded,
-                      tooltip: 'Slideshow',
-                      onPressed: visible.isEmpty
-                          ? null
-                          : () => SlideshowScreen.open(context, visible),
-                    ),
-                    const SizedBox(width: 8),
-                    GlassIconButton(
-                      icon: Icons.more_horiz_rounded,
-                      onPressed: _openMenu,
-                    ),
+                      const SizedBox(width: 8),
+                      GlassIconButton(
+                        icon: Icons.slideshow_rounded,
+                        tooltip: 'Slideshow',
+                        onPressed: visible.isEmpty
+                            ? null
+                            : () => SlideshowScreen.open(context, visible),
+                      ),
+                      const SizedBox(width: 8),
+                      GlassIconButton(
+                        icon: Icons.more_horiz_rounded,
+                        onPressed: _openMenu,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             // Selection actions.

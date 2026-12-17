@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/layout.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import '../widgets/album_card.dart';
@@ -23,7 +24,7 @@ class SmartAlbumsScreen extends StatelessWidget {
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        final columns = (box.maxWidth / 190).floor().clamp(2, 6);
+        final columns = cardColumns(box.maxWidth);
         return CustomScrollView(
           slivers: [
             const SliverToBoxAdapter(

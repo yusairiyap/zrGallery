@@ -15,8 +15,13 @@ class MediaRepository extends ChangeNotifier {
   static final MediaRepository instance = MediaRepository._();
 
   /// Newest first everywhere.
+  ///
+  /// The date filter is switched off on purpose: by default it only lets
+  /// through files made before the moment the filter was created (app
+  /// start), which hid every photo or video added while the app was open.
   final FilterOptionGroup filter = FilterOptionGroup(
     orders: const [OrderOption(type: OrderOptionType.createDate, asc: false)],
+    createTimeCond: DateTimeCond.def().copyWith(ignore: true),
   );
 
   /// Bumped whenever the phone's library changes, so screens can reload.
@@ -52,9 +57,13 @@ class MediaRepository extends ChangeNotifier {
     PhotoManager.startChangeNotify();
   }
 
-  void _onChange(MethodCall call) {
+  void _onChange(MethodCall call) => refresh();
+
+  /// Reloads every screen that shows the library, a moment from now so a
+  /// burst of changes (a copy of 50 files) reloads only once.
+  void refresh({Duration delay = const Duration(milliseconds: 800)}) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 800), () {
+    _debounce = Timer(delay, () {
       _entityCache.clear();
       _types.clear();
       revision++;

@@ -32,6 +32,7 @@ class OwnFolders {
     } catch (_) {
       // The picture is saved either way; the folder shows up later.
     }
+    MediaRepository.instance.refresh(delay: const Duration(milliseconds: 300));
     return saved;
   }
 

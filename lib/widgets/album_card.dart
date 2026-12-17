@@ -203,31 +203,62 @@ class PageTitle extends StatelessWidget {
         16,
         14,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Narrow window: smaller one-line title, no subtitle, and the
+          // buttons shrink to fit instead of pushing the title off.
+          final narrow = box.maxWidth < 140 + actions.length * 52;
+          final tiny = box.maxWidth < 220;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          (narrow
+                                  ? Theme.of(context).textTheme.titleLarge
+                                  : Theme.of(context).textTheme.headlineMedium)
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.5,
+                              ),
+                    ),
+                    if (subtitle != null && !tiny)
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: context.onGlassMuted),
+                      ),
+                  ],
+                ),
+              ),
+              if (actions.isNotEmpty)
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.bottomRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final a in actions)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: a,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-                if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    style: TextStyle(color: context.onGlassMuted),
-                  ),
-              ],
-            ),
-          ),
-          for (final a in actions)
-            Padding(padding: const EdgeInsets.only(left: 8), child: a),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

@@ -14,7 +14,7 @@ import 'glass.dart';
 import 'film_scrubber.dart';
 import 'media.dart';
 
-enum _Drag { none, seek, volume, brightness, dismiss }
+enum _Drag { none, seek, volume, brightness, dismiss, ignore }
 
 /// Full video player:
 /// * pinch to zoom, drag to pan when zoomed (the video is inside an
@@ -135,8 +135,16 @@ class _VideoPageState extends State<VideoPage>
     if (c == null) return;
     final playing = c.value.isPlaying;
     ScreenControl.keepOn(playing);
-    _setLocked(playing || _zoomed);
+    _setLocked(_shouldLock(playing, _zoomed));
     if (mounted) setState(() {});
+  }
+
+  /// Whether the viewer should stop paging: while zoomed, and while playing
+  /// unless sideways swipes are set to go to the next or previous file.
+  bool _shouldLock(bool playing, bool zoomed) {
+    if (zoomed) return true;
+    if (!mounted) return playing;
+    return playing && !AppScope.read(context).videoSwipePages;
   }
 
   void _setLocked(bool locked) {
@@ -251,7 +259,7 @@ class _VideoPageState extends State<VideoPage>
     final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
     if (zoomed != _zoomed) {
       setState(() => _zoomed = zoomed);
-      _setLocked((_c?.value.isPlaying ?? false) || zoomed);
+      _setLocked(_shouldLock(_c?.value.isPlaying ?? false, zoomed));
     }
   }
 
@@ -270,7 +278,10 @@ class _VideoPageState extends State<VideoPage>
     if (_drag == _Drag.none) {
       if (_dragTotal.distance < 14) return;
       if (_dragTotal.dx.abs() > _dragTotal.dy.abs()) {
-        _drag = _Drag.seek;
+        // Sideways swipes belong to the pager when they change files.
+        _drag = AppScope.read(context).videoSwipePages
+            ? _Drag.ignore
+            : _Drag.seek;
       } else {
         final x = _dragStart.dx / size.width;
         // With "swipe closes videos" on, any up/down swipe closes it.
@@ -317,6 +328,7 @@ class _VideoPageState extends State<VideoPage>
       case _Drag.dismiss:
         widget.onDismissUpdate?.call(_dragTotal.dy);
       case _Drag.none:
+      case _Drag.ignore:
         break;
     }
   }
@@ -466,6 +478,8 @@ class _Controls extends StatelessWidget {
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    // In a narrow window the remaining time hides to leave room for the strip.
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     // The glass sits behind as its own layer, so the frame preview can rise
     // above the bar without being clipped.
     return Stack(
@@ -493,11 +507,12 @@ class _Controls extends StatelessWidget {
                 Expanded(
                   child: FilmScrubber(controller: controller, assetId: assetId),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  '-${formatDuration(v.duration - v.position < Duration.zero ? Duration.zero : v.duration - v.position)}',
-                  style: timeStyle,
-                ),
+                SizedBox(width: narrow ? 2 : 8),
+                if (!narrow)
+                  Text(
+                    '-${formatDuration(v.duration - v.position < Duration.zero ? Duration.zero : v.duration - v.position)}',
+                    style: timeStyle,
+                  ),
                 const SizedBox(width: 2),
                 snapping
                     ? const Padding(

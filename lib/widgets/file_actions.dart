@@ -3,6 +3,7 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../core/app_theme.dart';
 import '../data/file_ops.dart';
+import '../data/media_repository.dart';
 import 'glass.dart';
 import 'media.dart';
 import 'sheets.dart';
@@ -32,6 +33,7 @@ Future<int> moveOrCopyFiles(
   final done = move
       ? await FileOps.move(items, target.relativePath)
       : await FileOps.copy(items, target.relativePath);
+  MediaRepository.instance.refresh(delay: const Duration(milliseconds: 300));
   if (context.mounted) {
     showGlassToast(
       context,
@@ -60,6 +62,7 @@ Future<List<String>> deleteFiles(
   );
   if (!ok || !context.mounted) return const [];
   final gone = await FileOps.delete(items);
+  MediaRepository.instance.refresh(delay: const Duration(milliseconds: 300));
   if (context.mounted) {
     showGlassToast(
       context,

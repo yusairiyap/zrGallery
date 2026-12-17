@@ -42,6 +42,9 @@ class _PermissionGateState extends State<PermissionGate>
     // Coming back from Android settings: check again.
     if (state == AppLifecycleState.resumed && !(_state?.hasAccess ?? false)) {
       _ask();
+    } else if (state == AppLifecycleState.resumed) {
+      // Pick up photos taken or downloaded while zrGallery was away.
+      MediaRepository.instance.refresh(delay: Duration.zero);
     }
   }
 

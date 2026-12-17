@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_theme.dart';
+import '../core/layout.dart';
 import '../data/app_settings.dart';
 import '../models/collage.dart';
 import '../widgets/album_card.dart';
@@ -70,7 +71,7 @@ class _CollagesScreenState extends State<CollagesScreen> {
         : settings.collages.where((c) => c.folderId == _folder).toList();
     return LayoutBuilder(
       builder: (context, box) {
-        final columns = (box.maxWidth / 200).floor().clamp(2, 6);
+        final columns = cardColumns(box.maxWidth, cardWidth: 200);
         return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
