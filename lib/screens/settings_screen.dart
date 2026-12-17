@@ -231,6 +231,15 @@ class SettingsScreen extends StatelessWidget {
               value: s.highRefresh,
               onChanged: s.setHighRefresh,
             ),
+            SwitchListTile(
+              secondary: const Icon(Icons.blur_on_rounded),
+              title: const Text('Glass blur'),
+              subtitle: const Text(
+                'Frosted blur behind panels. Off is lighter and saves battery',
+              ),
+              value: s.glassBlur,
+              onChanged: s.setGlassBlur,
+            ),
           ],
         ),
         _Section(

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_theme.dart';
+import '../data/app_settings.dart';
 
 /// A frosted-glass panel: blurs what is behind it and adds a soft tint,
 /// a thin bright border and a gentle shadow.
@@ -32,12 +33,26 @@ class Glass extends StatelessWidget {
     final borderRadius = shape == BoxShape.circle
         ? null
         : BorderRadius.circular(radius);
-    final tintTop = dark
-        ? Colors.white.withValues(alpha: strong ? 0.16 : 0.12)
-        : Colors.white.withValues(alpha: strong ? 0.82 : 0.62);
-    final tintBottom = dark
-        ? Colors.white.withValues(alpha: strong ? 0.08 : 0.04)
-        : Colors.white.withValues(alpha: strong ? 0.62 : 0.38);
+    // Settings > Glass blur. Off swaps the blur for a plain tint.
+    final blurOn =
+        context
+            .dependOnInheritedWidgetOfExactType<AppScope>()
+            ?.notifier
+            ?.glassBlur ??
+        true;
+    final Color tintTop;
+    final Color tintBottom;
+    if (blurOn) {
+      tintTop = dark
+          ? Colors.white.withValues(alpha: strong ? 0.16 : 0.12)
+          : Colors.white.withValues(alpha: strong ? 0.82 : 0.62);
+      tintBottom = dark
+          ? Colors.white.withValues(alpha: strong ? 0.08 : 0.04)
+          : Colors.white.withValues(alpha: strong ? 0.62 : 0.38);
+    } else {
+      tintTop = dark ? const Color(0xE62A2A35) : const Color(0xF2FFFFFF);
+      tintBottom = dark ? const Color(0xE61C1C24) : const Color(0xE6F1F1F6);
+    }
     final decoration = BoxDecoration(
       shape: shape,
       borderRadius: borderRadius,
@@ -53,13 +68,16 @@ class Glass extends StatelessWidget {
         width: 1,
       ),
     );
-    final content = BackdropFilter(
-      filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-      child: DecoratedBox(
-        decoration: decoration,
-        child: Padding(padding: padding, child: child),
-      ),
+    final panel = DecoratedBox(
+      decoration: decoration,
+      child: Padding(padding: padding, child: child),
     );
+    final content = blurOn
+        ? BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+            child: panel,
+          )
+        : panel;
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: shape,

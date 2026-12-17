@@ -9,6 +9,7 @@ import '../core/layout.dart';
 import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/glass.dart';
 import '../widgets/media.dart';
 import '../widgets/sheets.dart';
@@ -47,6 +48,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
   StreamSubscription<List<AssetEntity>>? _sub;
   final ScrollController _scroll = ScrollController();
 
+  // Arrange mode: dragging near the edges scrolls, the "Top" zone jumps up.
+  late final _edge = EdgeAutoScroller(
+    controller: _scroll,
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
   /// Drag-to-arrange mode, only for albums made in zrGallery.
   bool _arranging = false;
   String? _loadedSignature;
@@ -65,6 +74,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
   void dispose() {
     MediaRepository.instance.removeListener(_load);
     _sub?.cancel();
+    _edge.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -375,12 +385,16 @@ class _AlbumScreenState extends State<AlbumScreen> {
             feedback: AssetTile(asset: asset, radius: 14),
             onHover: (dragged) =>
                 settings.moveInAlbum(_customId!, dragged, asset.id),
+            onDragStarted: _edge.start,
+            onDragMoved: (g) => _edge.move(g, topInset: top + 60),
+            onDragEnded: _edge.stop,
             child: plain,
           );
         }
 
         final gap = 4.0;
         return CustomScrollView(
+          key: _edge.viewKey,
           controller: _scroll,
           slivers: [
             SliverToBoxAdapter(child: SizedBox(height: top + 76)),
@@ -472,6 +486,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
             if (!widget.embedded) const AppBackdrop(),
             Positioned.fill(child: FolderBackground(assetId: background)),
             grid,
+            DragTopZone(scroller: _edge, top: 66),
             // Floating glass top bar.
             Positioned(
               left: 12,
@@ -685,6 +700,9 @@ class _ArrangeTile extends StatelessWidget {
     required this.size,
     required this.feedback,
     required this.onHover,
+    required this.onDragStarted,
+    required this.onDragMoved,
+    required this.onDragEnded,
     required this.child,
   });
 
@@ -692,6 +710,9 @@ class _ArrangeTile extends StatelessWidget {
   final double size;
   final Widget feedback;
   final ValueChanged<String> onHover;
+  final VoidCallback onDragStarted;
+  final ValueChanged<Offset> onDragMoved;
+  final VoidCallback onDragEnded;
   final Widget child;
 
   @override
@@ -705,6 +726,9 @@ class _ArrangeTile extends StatelessWidget {
         data: assetId,
         delay: const Duration(milliseconds: 220),
         hapticFeedbackOnStart: true,
+        onDragStarted: onDragStarted,
+        onDragUpdate: (d) => onDragMoved(d.globalPosition),
+        onDragEnd: (_) => onDragEnded(),
         feedback: SizedBox.square(
           dimension: size * 1.08,
           child: Material(

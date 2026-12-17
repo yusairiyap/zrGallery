@@ -45,6 +45,20 @@ class AppSettings extends ChangeNotifier {
   /// listed keep the phone's own order after these.
   List<String> folderOrder = [];
 
+  /// Order of the "My albums" section: custom albums and device folders the
+  /// user moved there, by album id.
+  List<String> myOrder = [];
+
+  /// Device folder ids shown under "My albums" instead of "Folders".
+  List<String> myFolders = [];
+
+  /// Album ids pinned to the top of their section.
+  List<String> pinnedAlbums = [];
+
+  /// Frosted-glass blur behind panels. Off draws plain tinted panels,
+  /// which is lighter for the GPU.
+  bool glassBlur = true;
+
   /// Width of the album list next to an open album on wide screens.
   double albumPaneWidth = 420;
 
@@ -84,6 +98,10 @@ class AppSettings extends ChangeNotifier {
     collageFolders = _list('collageFolders', (j) => CollageFolder.fromJson(j));
     listHiddenAlbums = (_prefs.getStringList('listHiddenAlbums') ?? []).toSet();
     folderOrder = _prefs.getStringList('folderOrder') ?? [];
+    myOrder = _prefs.getStringList('myOrder') ?? [];
+    myFolders = _prefs.getStringList('myFolders') ?? [];
+    pinnedAlbums = _prefs.getStringList('pinnedAlbums') ?? [];
+    glassBlur = _prefs.getBool('glassBlur') ?? true;
     albumPaneWidth = _prefs.getDouble('albumPaneWidth') ?? 420;
   }
 
@@ -336,35 +354,84 @@ class AppSettings extends ChangeNotifier {
     _saveAlbums();
   }
 
-  /// [folders] in the saved order; new folders go after the ordered ones.
-  List<T> sortFolders<T>(List<T> folders, String Function(T) id) {
-    final rank = {
-      for (var i = 0; i < folderOrder.length; i++) folderOrder[i]: i,
-    };
-    final indexed = [for (var i = 0; i < folders.length; i++) (i, folders[i])];
-    indexed.sort((a, b) {
-      final ra = rank[id(a.$2)] ?? folderOrder.length + a.$1;
-      final rb = rank[id(b.$2)] ?? folderOrder.length + b.$1;
-      return ra.compareTo(rb);
-    });
+  /// [items] in the saved [order] (folderOrder or myOrder); items not in
+  /// it keep their own order after the ordered ones. Pinned items come first.
+  List<T> sortByOrder<T>(
+    List<T> items,
+    String Function(T) id, {
+    required bool mine,
+  }) {
+    final order = mine ? myOrder : folderOrder;
+    final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
+    final indexed = [for (var i = 0; i < items.length; i++) (i, items[i])];
+    int score((int, T) e) {
+      final r = rank[id(e.$2)] ?? order.length + e.$1;
+      return isPinned(id(e.$2)) ? r - 1000000 : r;
+    }
+
+    indexed.sort((a, b) => score(a).compareTo(score(b)));
     return [for (final e in indexed) e.$2];
   }
 
-  /// Moves folder [fromId] to where [toId] is. [shownIds] is the order on
-  /// screen right now.
-  void moveFolder(List<String> shownIds, String fromId, String toId) {
+  /// Old name kept for the folders section.
+  List<T> sortFolders<T>(List<T> folders, String Function(T) id) =>
+      sortByOrder(folders, id, mine: false);
+
+  /// Moves album [fromId] to where [toId] is. [shownIds] is the section's
+  /// order on screen right now.
+  void moveInSection(
+    List<String> shownIds,
+    String fromId,
+    String toId, {
+    required bool mine,
+  }) {
     final order = [...shownIds];
     final from = order.indexOf(fromId);
     final to = order.indexOf(toId);
     if (from < 0 || to < 0 || from == to) return;
     moveItem(order, from, to);
-    // Keep the place of folders that are hidden right now.
-    folderOrder = [
+    final old = mine ? myOrder : folderOrder;
+    // Keep the place of albums that are hidden right now.
+    final merged = [
       ...order,
-      for (final id in folderOrder)
+      for (final id in old)
         if (!order.contains(id)) id,
     ];
-    _prefs.setStringList('folderOrder', folderOrder);
+    if (mine) {
+      myOrder = merged;
+      _prefs.setStringList('myOrder', merged);
+    } else {
+      folderOrder = merged;
+      _prefs.setStringList('folderOrder', merged);
+    }
+    _changed();
+  }
+
+  void moveFolder(List<String> shownIds, String fromId, String toId) =>
+      moveInSection(shownIds, fromId, toId, mine: false);
+
+  bool isPinned(String albumId) => pinnedAlbums.contains(albumId);
+
+  void setPinned(String albumId, bool pinned) {
+    pinnedAlbums.remove(albumId);
+    if (pinned) pinnedAlbums.add(albumId);
+    _prefs.setStringList('pinnedAlbums', pinnedAlbums);
+    _changed();
+  }
+
+  bool isInMyAlbums(String folderId) => myFolders.contains(folderId);
+
+  /// Shows a device folder under "My albums" (or back under "Folders").
+  void setInMyAlbums(String folderId, bool mine) {
+    myFolders.remove(folderId);
+    if (mine) myFolders.add(folderId);
+    _prefs.setStringList('myFolders', myFolders);
+    _changed();
+  }
+
+  void setGlassBlur(bool value) {
+    glassBlur = value;
+    _prefs.setBool('glassBlur', value);
     _changed();
   }
 
@@ -429,6 +496,10 @@ class AppSettings extends ChangeNotifier {
     'collageFolders',
     'listHiddenAlbums',
     'folderOrder',
+    'myOrder',
+    'myFolders',
+    'pinnedAlbums',
+    'glassBlur',
     'albumPaneWidth',
   ];
 

@@ -53,6 +53,14 @@ class _CollageScreenState extends State<CollageScreen> {
   bool _stillFrames = false;
   bool _exporting = false;
   CollageNode? _unmuted;
+
+  /// The video tile showing its seek bar. A tap on it again, or anywhere
+  /// else on the collage, hides it.
+  CollageNode? _controls;
+
+  /// Set when a tap on the collage was already used by a video tile or its
+  /// controls, so the same tap doesn't also show or hide the bars.
+  bool _tapUsed = false;
   String? _presetId;
   String _name = 'New collage';
   String? _folderId;
@@ -120,6 +128,7 @@ class _CollageScreenState extends State<CollageScreen> {
   void _canvasDown(PointerDownEvent e) {
     if (_downs.isEmpty) {
       _wasGesture = false;
+      _tapUsed = false;
       _downAt = DateTime.now();
     } else {
       _wasGesture = true; // second finger: a pinch, not a tap
@@ -141,7 +150,29 @@ class _CollageScreenState extends State<CollageScreen> {
         const Duration(milliseconds: 350)) {
       return;
     }
-    _bars ? _hideBars() : _poke();
+    // A tile's own tap runs after this pointer event, so decide once the
+    // event has been handled.
+    scheduleMicrotask(() {
+      if (!mounted || _tapUsed) return;
+      if (_controls != null) {
+        setState(() => _controls = null);
+        return;
+      }
+      _bars ? _hideBars() : _poke();
+    });
+  }
+
+  void _onTileTap(CollageNode leaf, bool isVideo) {
+    if (!isVideo) return;
+    _tapUsed = true;
+    setState(() {
+      if (identical(_controls, leaf)) {
+        _controls = null;
+      } else {
+        _controls = leaf;
+        _unmuted = leaf;
+      }
+    });
   }
 
   void _canvasCancel(PointerCancelEvent e) {
@@ -174,6 +205,7 @@ class _CollageScreenState extends State<CollageScreen> {
   void _remove(CollageNode leaf) {
     setState(() {
       if (identical(_unmuted, leaf)) _unmuted = null;
+      if (identical(_controls, leaf)) _controls = null;
       _root = CollageNode.remove(_root!, leaf);
     });
   }
@@ -185,6 +217,7 @@ class _CollageScreenState extends State<CollageScreen> {
     final ids = root.ids..shuffle(Random());
     setState(() {
       _unmuted = null;
+      _controls = null;
       root.fillWith(ids);
     });
   }
@@ -230,6 +263,7 @@ class _CollageScreenState extends State<CollageScreen> {
                         Navigator.pop(sheet);
                         setState(() {
                           _unmuted = null;
+                          _controls = null;
                           _root = layouts[i];
                         });
                       },
@@ -261,10 +295,91 @@ class _CollageScreenState extends State<CollageScreen> {
     setState(() => flip(root));
   }
 
+  /// Saves the collage. A collage that was opened from the saved list
+  /// offers to update it, keep a copy as a new collage, or save an image.
   Future<void> _save() async {
-    final root = _root;
-    if (root == null) return;
-    final controller = TextEditingController(text: _name);
+    if (_root == null) return;
+    if (_presetId == null) {
+      final name = await _askName(_name);
+      if (name != null) _store(name: name, asNew: true);
+      return;
+    }
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) {
+        Widget option(String id, IconData icon, String title, String sub) =>
+            ListTile(
+              leading: Icon(icon),
+              title: Text(title),
+              subtitle: Text(
+                sub,
+                style: TextStyle(color: sheet.onGlassMuted, fontSize: 12),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              onTap: () => Navigator.pop(sheet, id),
+            );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Glass(
+              strong: true,
+              radius: 28,
+              padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'Save "$_name"',
+                      style: Theme.of(sheet).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  option(
+                    'update',
+                    Icons.save_rounded,
+                    'Save changes',
+                    'Update this collage',
+                  ),
+                  option(
+                    'copy',
+                    Icons.library_add_rounded,
+                    'Save as a new collage',
+                    'Keep the original as it was',
+                  ),
+                  option(
+                    'image',
+                    Icons.image_rounded,
+                    'Save as image',
+                    'PNG in Pictures/zrGallery',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'update':
+        _store(name: _name, asNew: false);
+      case 'copy':
+        final name = await _askName('$_name copy');
+        if (name != null) _store(name: name, asNew: true);
+      case 'image':
+        await _export();
+    }
+  }
+
+  Future<String?> _askName(String initial) async {
+    final controller = TextEditingController(text: initial);
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -287,15 +402,24 @@ class _CollageScreenState extends State<CollageScreen> {
         ],
       ),
     );
-    if (name == null || !mounted) return;
+    if (name == null || !mounted) return null;
+    return name.trim().isEmpty ? 'Collage' : name.trim();
+  }
+
+  void _store({required String name, required bool asNew}) {
+    final root = _root;
+    if (root == null || !mounted) return;
     final settings = AppScope.read(context);
-    final preset = CollagePreset.create(
-      name.trim().isEmpty ? 'Collage' : name.trim(),
-      root,
-      _style,
-    );
-    final saved = _presetId == null
-        ? preset
+    final preset = CollagePreset.create(name, root, _style);
+    final saved = asNew || _presetId == null
+        ? CollagePreset(
+            id: preset.id,
+            name: preset.name,
+            root: preset.root,
+            style: preset.style,
+            createdAt: preset.createdAt,
+            folderId: _folderId,
+          )
         : CollagePreset(
             id: _presetId!,
             name: preset.name,
@@ -508,9 +632,12 @@ class _CollageScreenState extends State<CollageScreen> {
                 unmuted: _unmuted,
                 onChanged: () => setState(() {}),
                 onRemove: _remove,
-                onTileTap: (leaf) => setState(
+                controlsFor: _controls,
+                onTileTap: _onTileTap,
+                onMuteTap: (leaf) => setState(
                   () => _unmuted = identical(_unmuted, leaf) ? null : leaf,
                 ),
+                onControlsTouch: () => _tapUsed = true,
               ),
             ),
           );

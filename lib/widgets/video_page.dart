@@ -9,6 +9,7 @@ import 'package:volume_controller/volume_controller.dart';
 import '../core/app_theme.dart';
 import '../core/platform.dart';
 import 'glass.dart';
+import 'seek_bar.dart';
 import 'media.dart';
 
 enum _Drag { none, seek, volume, brightness, dismiss }
@@ -400,8 +401,6 @@ class _Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = controller.value;
-    final total = v.duration.inMilliseconds.toDouble();
-    final pos = v.position.inMilliseconds.clamp(0, total).toDouble();
     return Glass(
       radius: 28,
       strong: true,
@@ -409,26 +408,9 @@ class _Controls extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              const SizedBox(width: 10),
-              Text(
-                formatDuration(v.position),
-                style: TextStyle(color: context.onGlass, fontSize: 12),
-              ),
-              Expanded(
-                child: Slider(
-                  value: total <= 0 ? 0 : pos,
-                  max: total <= 0 ? 1 : total,
-                  onChanged: (x) =>
-                      controller.seekTo(Duration(milliseconds: x.round())),
-                ),
-              ),
-              Text(
-                formatDuration(v.duration),
-                style: TextStyle(color: context.onGlass, fontSize: 12),
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
+            child: SleekSeekBar(controller: controller),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,

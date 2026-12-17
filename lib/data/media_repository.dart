@@ -23,6 +23,7 @@ class MediaRepository extends ChangeNotifier {
   int revision = 0;
   Timer? _debounce;
   final Map<String, Future<AssetEntity?>> _entityCache = {};
+  final Map<String, AssetType> _types = {};
 
   Future<PermissionState> requestAccess() =>
       PhotoManager.requestPermissionExtend(
@@ -55,6 +56,7 @@ class MediaRepository extends ChangeNotifier {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 800), () {
       _entityCache.clear();
+      _types.clear();
       revision++;
       notifyListeners();
     });
@@ -76,8 +78,16 @@ class MediaRepository extends ChangeNotifier {
     return list.isEmpty ? null : list.first;
   }
 
-  Future<AssetEntity?> byId(String id) =>
-      _entityCache.putIfAbsent(id, () => AssetEntity.fromId(id));
+  Future<AssetEntity?> byId(String id) => _entityCache.putIfAbsent(
+    id,
+    () => AssetEntity.fromId(id).then((a) {
+      if (a != null) _types[id] = a.type;
+      return a;
+    }),
+  );
+
+  /// The type of an item that was already loaded, or null if it wasn't.
+  AssetType? typeOf(String id) => _types[id];
 
   Future<List<AssetEntity>> audio() async {
     final path = await allOf(RequestType.audio);

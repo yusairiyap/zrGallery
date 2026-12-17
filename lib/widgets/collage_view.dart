@@ -1,8 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:photo_manager/photo_manager.dart';
 
 import '../core/app_theme.dart';
 import '../models/collage.dart';
+import '../data/media_repository.dart';
 import 'media.dart';
+
+/// A tap on a collage tile; [isVideo] says whether the tile shows a video.
+typedef CollageTileTap = void Function(CollageNode leaf, bool isVideo);
 
 /// Draws a [CollageNode] tree. Each split gets a draggable divider; each
 /// leaf is a tile you can pinch-zoom, long-press-drag onto another tile to
@@ -19,6 +24,9 @@ class CollageView extends StatelessWidget {
     this.interactive = true,
     this.stillFrames = false,
     this.unmuted,
+    this.controlsFor,
+    this.onMuteTap,
+    this.onControlsTouch,
   });
 
   final CollageNode node;
@@ -27,7 +35,7 @@ class CollageView extends StatelessWidget {
   /// Called after a divider drag or swap so the parent can setState.
   final VoidCallback onChanged;
   final ValueChanged<CollageNode>? onRemove;
-  final ValueChanged<CollageNode>? onTileTap;
+  final CollageTileTap? onTileTap;
   final bool editing;
 
   /// False for small previews: no gestures, no video playback.
@@ -38,6 +46,11 @@ class CollageView extends StatelessWidget {
 
   /// The tile whose video plays with sound.
   final CollageNode? unmuted;
+
+  /// The video tile that shows its seek bar.
+  final CollageNode? controlsFor;
+  final ValueChanged<CollageNode>? onMuteTap;
+  final VoidCallback? onControlsTouch;
 
   @override
   Widget build(BuildContext context) {
@@ -51,9 +64,12 @@ class CollageView extends StatelessWidget {
             interactive: interactive,
             stillFrames: stillFrames || !interactive,
             muted: !identical(unmuted, node),
+            showControls: identical(controlsFor, node),
             onChanged: onChanged,
             onRemove: onRemove,
             onTap: onTileTap,
+            onMuteTap: onMuteTap,
+            onControlsTouch: onControlsTouch,
           );
         }
         final horizontal = node.axis == Axis.horizontal;
@@ -72,6 +88,9 @@ class CollageView extends StatelessWidget {
           interactive: interactive,
           stillFrames: stillFrames,
           unmuted: unmuted,
+          controlsFor: controlsFor,
+          onMuteTap: onMuteTap,
+          onControlsTouch: onControlsTouch,
         );
 
         const handleTouch = 28.0;
@@ -152,9 +171,12 @@ class _CollageTile extends StatelessWidget {
     required this.interactive,
     required this.stillFrames,
     required this.muted,
+    required this.showControls,
     required this.onChanged,
     this.onRemove,
     this.onTap,
+    this.onMuteTap,
+    this.onControlsTouch,
   });
 
   final CollageNode leaf;
@@ -163,9 +185,12 @@ class _CollageTile extends StatelessWidget {
   final bool interactive;
   final bool stillFrames;
   final bool muted;
+  final bool showControls;
   final VoidCallback onChanged;
   final ValueChanged<CollageNode>? onRemove;
-  final ValueChanged<CollageNode>? onTap;
+  final CollageTileTap? onTap;
+  final ValueChanged<CollageNode>? onMuteTap;
+  final VoidCallback? onControlsTouch;
 
   @override
   Widget build(BuildContext context) {
@@ -176,6 +201,9 @@ class _CollageTile extends StatelessWidget {
       animateVideo: !stillFrames,
       muted: muted,
       size: interactive ? 1400 : 360,
+      showControls: showControls && !stillFrames,
+      onMuteTap: onMuteTap == null ? null : () => onMuteTap!(leaf),
+      onControlsTouch: onControlsTouch,
     );
     if (!interactive) {
       return ClipRRect(borderRadius: radius, child: media);
@@ -197,7 +225,13 @@ class _CollageTile extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               GestureDetector(
-                onTap: onTap == null ? null : () => onTap!(leaf),
+                onTap: onTap == null
+                    ? null
+                    : () => onTap!(
+                        leaf,
+                        MediaRepository.instance.typeOf(leaf.assetId!) ==
+                            AssetType.video,
+                      ),
                 child: InteractiveViewer(
                   minScale: 1,
                   maxScale: 5,

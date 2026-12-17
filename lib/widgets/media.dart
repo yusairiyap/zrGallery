@@ -9,6 +9,8 @@ import '../core/app_theme.dart';
 import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
+import 'glass.dart';
+import 'seek_bar.dart';
 import 'shimmer.dart';
 
 /// Image provider for a thumbnail of a photo or video, sized [size] px.
@@ -199,6 +201,9 @@ class LoopingVideo extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.loop = true,
     this.onEnded,
+    this.showControls = false,
+    this.onMuteTap,
+    this.onControlsTouch,
   });
 
   final AssetEntity asset;
@@ -206,6 +211,15 @@ class LoopingVideo extends StatefulWidget {
   final BoxFit fit;
   final bool loop;
   final VoidCallback? onEnded;
+
+  /// Shows a small seek bar with play/pause and sound over the video
+  /// (used by collage tiles).
+  final bool showControls;
+  final VoidCallback? onMuteTap;
+
+  /// Called when a finger lands on the controls, so the page can tell
+  /// that tap apart from a tap on the picture.
+  final VoidCallback? onControlsTouch;
 
   @override
   State<LoopingVideo> createState() => _LoopingVideoState();
@@ -314,9 +328,107 @@ class _LoopingVideoState extends State<LoopingVideo> {
             child: VideoPlayer(c),
           ),
         ),
+        Positioned(
+          left: 6,
+          right: 6,
+          bottom: 6,
+          child: IgnorePointer(
+            ignoring: !widget.showControls,
+            child: AnimatedSlide(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              offset: widget.showControls ? Offset.zero : const Offset(0, 0.4),
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 200),
+                opacity: widget.showControls ? 1 : 0,
+                child: Listener(
+                  onPointerDown: (_) => widget.onControlsTouch?.call(),
+                  child: _TileControls(
+                    controller: c,
+                    muted: widget.muted,
+                    onMuteTap: widget.onMuteTap,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
+}
+
+/// Play/pause, seek bar and sound, sized for a collage tile.
+class _TileControls extends StatelessWidget {
+  const _TileControls({
+    required this.controller,
+    required this.muted,
+    this.onMuteTap,
+  });
+
+  final VideoPlayerController controller;
+  final bool muted;
+  final VoidCallback? onMuteTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final roomy = box.maxWidth >= 220;
+        return Glass(
+          radius: 18,
+          strong: true,
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(
+            children: [
+              ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: controller,
+                builder: (context, v, _) => _MiniButton(
+                  icon: v.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  onTap: () =>
+                      v.isPlaying ? controller.pause() : controller.play(),
+                ),
+              ),
+              Expanded(
+                child: SleekSeekBar(
+                  controller: controller,
+                  compact: true,
+                  showTimes: roomy,
+                ),
+              ),
+              if (onMuteTap != null)
+                _MiniButton(
+                  icon: muted
+                      ? Icons.volume_off_rounded
+                      : Icons.volume_up_rounded,
+                  onTap: onMuteTap!,
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _MiniButton extends StatelessWidget {
+  const _MiniButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: SizedBox(
+      width: 34,
+      height: 34,
+      child: Icon(icon, size: 20, color: context.onGlass),
+    ),
+  );
 }
 
 /// Shows a photo, or a looping video, by asset id. Used for folder
@@ -328,12 +440,18 @@ class AssetFill extends StatefulWidget {
     this.animateVideo = true,
     this.muted = true,
     this.size = 1400,
+    this.showControls = false,
+    this.onMuteTap,
+    this.onControlsTouch,
   });
 
   final String assetId;
   final bool animateVideo;
   final bool muted;
   final int size;
+  final bool showControls;
+  final VoidCallback? onMuteTap;
+  final VoidCallback? onControlsTouch;
 
   @override
   State<AssetFill> createState() => _AssetFillState();
@@ -373,7 +491,13 @@ class _AssetFillState extends State<AssetFill> {
               : const Shimmer(radius: 0);
         }
         if (asset.type == AssetType.video && widget.animateVideo) {
-          return LoopingVideo(asset: asset, muted: widget.muted);
+          return LoopingVideo(
+            asset: asset,
+            muted: widget.muted,
+            showControls: widget.showControls,
+            onMuteTap: widget.onMuteTap,
+            onControlsTouch: widget.onControlsTouch,
+          );
         }
         return SoftImage(
           image: thumbProvider(asset, size: widget.size),

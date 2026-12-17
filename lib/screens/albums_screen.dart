@@ -5,6 +5,7 @@ import '../core/layout.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import '../widgets/album_card.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/glass.dart';
 import '../widgets/sheets.dart';
 import '../widgets/shimmer.dart';
@@ -27,6 +28,16 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
   String? _selectedId;
   double? _dragWidth;
 
+  // Dragging a card near the top or bottom edge scrolls the list; holding
+  // it on the "Top" zone jumps straight to the top.
+  final _scroll = ScrollController();
+  late final _edge = EdgeAutoScroller(
+    controller: _scroll,
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
   @override
   void initState() {
     super.initState();
@@ -37,6 +48,8 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
   @override
   void dispose() {
     MediaRepository.instance.removeListener(_load);
+    _edge.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -65,9 +78,6 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
   void _showAlbumMenu(AlbumSource album) {
     final settings = AppScope.read(context);
     final customId = album.customId;
-    final index = customId == null
-        ? -1
-        : settings.customAlbums.indexWhere((a) => a.id == customId);
     showActionSheet(
       context,
       title: album.name,
@@ -81,17 +91,28 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
             );
             if (name != null) settings.renameAlbum(customId, name);
           }),
-        if (customId != null && index > 0)
+        SheetAction(
+          settings.isPinned(album.id)
+              ? Icons.push_pin_outlined
+              : Icons.push_pin_rounded,
+          settings.isPinned(album.id) ? 'Unpin' : 'Pin to top',
+          () => settings.setPinned(album.id, !settings.isPinned(album.id)),
+        ),
+        if (customId == null)
           SheetAction(
-            Icons.arrow_back_rounded,
-            'Move earlier',
-            () => settings.moveAlbum(index, index - 1),
-          ),
-        if (customId != null && index < settings.customAlbums.length - 1)
-          SheetAction(
-            Icons.arrow_forward_rounded,
-            'Move later',
-            () => settings.moveAlbum(index, index + 1),
+            settings.isInMyAlbums(album.id)
+                ? Icons.folder_open_rounded
+                : Icons.collections_bookmark_rounded,
+            settings.isInMyAlbums(album.id)
+                ? 'Move back to Folders'
+                : 'Show in My albums',
+            () => settings.setInMyAlbums(
+              album.id,
+              !settings.isInMyAlbums(album.id),
+            ),
+            subtitle: settings.isInMyAlbums(album.id)
+                ? null
+                : 'The folder stays on your device, it just shows up there',
           ),
         if (settings.backgroundFor(album.id) != null)
           SheetAction(
@@ -138,11 +159,21 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
         .map(AlbumSource.custom)
         .where(visible)
         .toList();
-    final folders = settings.sortFolders(
-      (_folders ?? const <AlbumSource>[]).where(visible).toList(),
+    final allFolders = (_folders ?? const <AlbumSource>[])
+        .where(visible)
+        .toList();
+    // "My albums": albums made here plus folders the user moved there.
+    final mine = settings.sortByOrder(
+      [...custom, ...allFolders.where((f) => settings.isInMyAlbums(f.id))],
       (a) => a.id,
+      mine: true,
     );
-    final all = [...custom, ...folders];
+    final folders = settings.sortByOrder(
+      allFolders.where((f) => !settings.isInMyAlbums(f.id)).toList(),
+      (a) => a.id,
+      mine: false,
+    );
+    final all = [...mine, ...folders];
     final wide = context.isWide;
     AlbumSource? selected;
     for (final a in all) {
@@ -183,29 +214,54 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
         );
 
     // Press and hold a card to pick it up, then drag it over another card
-    // to reorder. Letting go without moving opens the album's menu.
-    Widget card(AlbumSource a) => _ReorderCard(
+    // in the same section to reorder. Letting go without moving opens the
+    // album's menu.
+    Widget card(AlbumSource a, {required bool inMine}) => _ReorderCard(
       key: ValueKey('reorder:${a.id}'),
       album: a,
+      mine: inMine,
       onMenu: () => _showAlbumMenu(a),
-      onHover: (from) {
-        if (from.isCustom != a.isCustom) return;
-        if (a.isCustom) {
-          settings.moveAlbumById(from.customId!, a.customId!);
-        } else {
-          settings.moveFolder([for (final f in folders) f.id], from.id, a.id);
-        }
-      },
-      child: AlbumCard(
-        key: ValueKey(
-          a.isCustom
-              ? '${a.id}:${settings.customAlbum(a.customId!)?.assetIds.take(1).join()}'
-                    ':${settings.customAlbum(a.customId!)?.assetIds.length}'
-              : a.id,
-        ),
-        source: a,
-        selected: wide && _selectedId == a.id,
-        onTap: () => _open(a),
+      onDragStarted: _edge.start,
+      onDragMoved: (g) =>
+          _edge.move(g, topInset: MediaQuery.paddingOf(context).top),
+      onDragEnded: _edge.stop,
+      onHover: (from) => settings.moveInSection(
+        [for (final x in inMine ? mine : folders) x.id],
+        from.id,
+        a.id,
+        mine: inMine,
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AlbumCard(
+            key: ValueKey(
+              a.isCustom
+                  ? '${a.id}:${settings.customAlbum(a.customId!)?.assetIds.take(1).join()}'
+                        ':${settings.customAlbum(a.customId!)?.assetIds.length}'
+                  : a.id,
+            ),
+            source: a,
+            selected: wide && _selectedId == a.id,
+            onTap: () => _open(a),
+          ),
+          if (settings.isPinned(a.id))
+            const Positioned(
+              top: 10,
+              left: 10,
+              child: IgnorePointer(
+                child: Glass(
+                  shape: BoxShape.circle,
+                  padding: EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.push_pin_rounded,
+                    size: 15,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
 
@@ -213,13 +269,15 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
       builder: (context, box) {
         final columns = (box.maxWidth / 190).floor().clamp(2, 6);
         return CustomScrollView(
+          key: _edge.viewKey,
+          controller: _scroll,
           slivers: [
             SliverToBoxAdapter(
               child: PageTitle(
                 title: 'zrGallery',
                 subtitle: _folders == null
                     ? 'Loading…'
-                    : '${custom.length} albums · ${folders.length} folders',
+                    : '${mine.length} albums · ${folders.length} folders',
                 actions: [
                   GlassIconButton(
                     icon: context.isDark
@@ -248,7 +306,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
               ),
             ),
             grid([
-              for (final a in custom) card(a),
+              for (final a in mine) card(a, inMine: true),
               _NewAlbumCard(onTap: _newAlbum),
             ], columns),
             section('Folders'),
@@ -260,7 +318,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
               )
             else
               grid(
-                [for (final a in folders) card(a)],
+                [for (final a in folders) card(a, inMine: false)],
                 columns,
                 bottom: navClearance(context),
               ),
@@ -269,7 +327,15 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
       },
     );
 
-    if (!wide) return list;
+    // While a card is picked up: a "Top" zone under the status bar.
+    final withZone = Stack(
+      children: [
+        list,
+        DragTopZone(scroller: _edge),
+      ],
+    );
+
+    if (!wide) return withZone;
     return LayoutBuilder(
       builder: (context, box) {
         final min = 300.0;
@@ -277,7 +343,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
         final width = (_dragWidth ?? settings.albumPaneWidth).clamp(min, max);
         return Row(
           children: [
-            SizedBox(width: width, child: list),
+            SizedBox(width: width, child: withZone),
             _PaneHandle(
               onDrag: (dx) =>
                   setState(() => _dragWidth = (width + dx).clamp(min, max)),
@@ -342,22 +408,37 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
   }
 }
 
-/// An album card that can be picked up and dropped on another card of the
-/// same kind (custom album or folder). Cards move out of the way while the
-/// finger is still down, so the grid shows the new order live.
+/// What travels with a picked-up album card.
+class _AlbumDrag {
+  const _AlbumDrag(this.album, this.mine);
+  final AlbumSource album;
+  final bool mine;
+}
+
+/// An album card that can be picked up and dropped on another card in the
+/// same section. Cards move out of the way while the finger is still down,
+/// so the grid shows the new order live.
 class _ReorderCard extends StatefulWidget {
   const _ReorderCard({
     super.key,
     required this.album,
+    required this.mine,
     required this.child,
     required this.onHover,
     required this.onMenu,
+    required this.onDragStarted,
+    required this.onDragMoved,
+    required this.onDragEnded,
   });
 
   final AlbumSource album;
+  final bool mine;
   final Widget child;
   final ValueChanged<AlbumSource> onHover;
   final VoidCallback onMenu;
+  final VoidCallback onDragStarted;
+  final ValueChanged<Offset> onDragMoved;
+  final VoidCallback onDragEnded;
 
   @override
   State<_ReorderCard> createState() => _ReorderCardState();
@@ -370,33 +451,47 @@ class _ReorderCardState extends State<_ReorderCard> {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, box) => DragTarget<AlbumSource>(
+      builder: (context, box) => DragTarget<_AlbumDrag>(
         onWillAcceptWithDetails: (d) {
           final from = d.data;
-          if (from.id == widget.album.id ||
-              from.isCustom != widget.album.isCustom) {
+          if (from.album.id == widget.album.id || from.mine != widget.mine) {
             return false;
           }
-          widget.onHover(from);
+          widget.onHover(from.album);
           return true;
         },
-        builder: (context, candidates, _) => LongPressDraggable<AlbumSource>(
-          data: widget.album,
-          onDragStarted: () => setState(() {
-            _dragging = true;
-            _moved = 0;
-          }),
-          onDragUpdate: (d) => _moved += d.delta.distance,
+        builder: (context, candidates, _) => LongPressDraggable<_AlbumDrag>(
+          data: _AlbumDrag(widget.album, widget.mine),
+          onDragStarted: () {
+            setState(() {
+              _dragging = true;
+              _moved = 0;
+            });
+            widget.onDragStarted();
+          },
+          onDragUpdate: (d) {
+            _moved += d.delta.distance;
+            widget.onDragMoved(d.globalPosition);
+          },
           onDragEnd: (_) {
-            setState(() => _dragging = false);
+            if (mounted) setState(() => _dragging = false);
+            widget.onDragEnded();
             if (_moved < 12) widget.onMenu();
           },
-          feedback: SizedBox(
-            width: box.maxWidth,
-            height: box.maxHeight,
-            child: Transform.scale(
-              scale: 1.06,
-              child: Opacity(opacity: 0.92, child: widget.child),
+          // The picked-up copy is drawn in the overlay, outside the page's
+          // Material, so give it the same text style and text scale.
+          feedback: Material(
+            type: MaterialType.transparency,
+            child: MediaQuery(
+              data: MediaQuery.of(context),
+              child: SizedBox(
+                width: box.maxWidth,
+                height: box.maxHeight,
+                child: Transform.scale(
+                  scale: 1.06,
+                  child: Opacity(opacity: 0.92, child: widget.child),
+                ),
+              ),
             ),
           ),
           childWhenDragging: null,
