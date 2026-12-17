@@ -18,6 +18,8 @@ class SmartAlbumsScreen extends StatelessWidget {
       AlbumSource.videos(),
       AlbumSource.screenshots(),
       AlbumSource.favorites(settings),
+      AlbumSource.collages(settings),
+      AlbumSource.snaps(settings),
     ];
     return LayoutBuilder(
       builder: (context, box) {
@@ -42,7 +44,10 @@ class SmartAlbumsScreen extends StatelessWidget {
                 itemCount: albums.length,
                 itemBuilder: (context, i) => AlbumCard(
                   // A new key when favourites change refreshes the count.
-                  key: ValueKey('${albums[i].id}-${settings.favorites.length}'),
+                  key: ValueKey(
+                    '${albums[i].id}-${settings.favorites.length}-'
+                    '${settings.collageFolderId}-${settings.snapFolderId}',
+                  ),
                   source: albums[i],
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(

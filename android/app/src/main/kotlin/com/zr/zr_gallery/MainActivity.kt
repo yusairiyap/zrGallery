@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.RectF
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -20,6 +21,7 @@ import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 
 // FlutterFragmentActivity (not FlutterActivity) is required by local_auth,
 // which shows the fingerprint dialog for the vault.
@@ -78,6 +80,21 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "dragOut" -> result.success(dragOut(call.arguments as Map<*, *>))
+                    "snapFrame" -> {
+                        val args = call.arguments as Map<*, *>
+                        val id = (args["id"] as String).toLong()
+                        val ms = (args["ms"] as Number).toLong()
+                        // Decoding a frame can take a moment, so keep it off
+                        // the UI thread.
+                        Thread {
+                            val bytes = try {
+                                snapFrame(id, ms)
+                            } catch (e: Exception) {
+                                null
+                            }
+                            runOnUiThread { result.success(bytes) }
+                        }.start()
+                    }
                     "highRefresh" -> {
                         highRefresh = call.arguments == true
                         preferHighRefreshRate()
@@ -170,6 +187,29 @@ class MainActivity : FlutterFragmentActivity() {
                     isFakeBoldText = true
                 }
                 canvas.drawText(count.toString(), cx, cy - (text.ascent() + text.descent()) / 2, text)
+            }
+        }
+    }
+
+    // The video frame at [ms] milliseconds, full size, as a JPEG.
+    private fun snapFrame(id: Long, ms: Long): ByteArray? {
+        val uri = ContentUris.withAppendedId(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id
+        )
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(this, uri)
+            val frame = retriever.getFrameAtTime(
+                ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST
+            ) ?: return null
+            val out = ByteArrayOutputStream()
+            frame.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            frame.recycle()
+            return out.toByteArray()
+        } finally {
+            try {
+                retriever.release()
+            } catch (e: Exception) {
             }
         }
     }

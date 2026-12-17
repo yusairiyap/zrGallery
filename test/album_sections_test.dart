@@ -45,4 +45,26 @@ void main() {
     await again.load();
     expect(again.glassBlur, isFalse);
   });
+
+  test(
+    'the collage folder joins My albums once, then stays where moved',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final s = AppSettings();
+      await s.load();
+
+      s.setOwnFolder(collage: true, id: 'bucket1');
+      expect(s.collageFolderId, 'bucket1');
+      expect(s.isInMyAlbums('bucket1'), isTrue);
+
+      // Moved back to Folders by hand: saving again doesn't undo that.
+      s.setInMyAlbums('bucket1', false);
+      s.setOwnFolder(collage: true, id: 'bucket1');
+      expect(s.isInMyAlbums('bucket1'), isFalse);
+
+      s.setOwnFolder(collage: false, id: 'bucket2');
+      expect(s.snapFolderId, 'bucket2');
+      expect(s.isInMyAlbums('bucket2'), isTrue);
+    },
+  );
 }

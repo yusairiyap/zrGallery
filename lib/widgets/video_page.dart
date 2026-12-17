@@ -8,6 +8,8 @@ import 'package:volume_controller/volume_controller.dart';
 
 import '../core/app_theme.dart';
 import '../core/platform.dart';
+import '../data/app_settings.dart';
+import '../data/own_folders.dart';
 import 'glass.dart';
 import 'seek_bar.dart';
 import 'media.dart';
@@ -163,6 +165,41 @@ class _VideoPageState extends State<VideoPage>
     _hintTimer = Timer(const Duration(milliseconds: 700), () {
       if (mounted) setState(() => _hint = null);
     });
+  }
+
+  bool _snapping = false;
+  bool _flash = false;
+
+  /// Saves the frame on screen as a photo in the Snaps folder.
+  Future<void> _snap() async {
+    final c = _c;
+    if (c == null || _snapping) return;
+    final settings = AppScope.read(context);
+    final at = c.value.position;
+    setState(() {
+      _snapping = true;
+      _flash = true;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 140), () {
+      if (mounted) setState(() => _flash = false);
+    });
+    try {
+      final bytes = await ScreenControl.snapFrame(widget.asset.id, at);
+      if (bytes == null) throw StateError('frame not readable');
+      await OwnFolders.save(
+        settings,
+        bytes,
+        filename: 'zrGallery_snap_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        collage: false,
+      );
+      if (mounted) {
+        showGlassToast(context, 'Saved ${formatDuration(at)} to Video snaps');
+      }
+    } catch (_) {
+      if (mounted) showGlassToast(context, 'Could not save this frame');
+    } finally {
+      if (mounted) setState(() => _snapping = false);
+    }
   }
 
   void _togglePlay() {
@@ -351,6 +388,14 @@ class _VideoPageState extends State<VideoPage>
               ),
             ),
           ),
+        // A quick white flash, like a camera shutter, when a frame is saved.
+        IgnorePointer(
+          child: AnimatedOpacity(
+            duration: Duration(milliseconds: _flash ? 40 : 260),
+            opacity: _flash ? 0.55 : 0,
+            child: const ColoredBox(color: Colors.white),
+          ),
+        ),
         if (ready)
           AnimatedPositioned(
             duration: const Duration(milliseconds: 220),
@@ -366,6 +411,8 @@ class _VideoPageState extends State<VideoPage>
               speed: _speed,
               loop: _loop,
               onPlay: _togglePlay,
+              onSnap: _snap,
+              snapping: _snapping,
               onSpeed: (s) {
                 setState(() => _speed = s);
                 c.setPlaybackSpeed(s);
@@ -387,6 +434,8 @@ class _Controls extends StatelessWidget {
     required this.speed,
     required this.loop,
     required this.onPlay,
+    required this.onSnap,
+    required this.snapping,
     required this.onSpeed,
     required this.onLoop,
   });
@@ -395,6 +444,8 @@ class _Controls extends StatelessWidget {
   final double speed;
   final bool loop;
   final VoidCallback onPlay;
+  final VoidCallback onSnap;
+  final bool snapping;
   final ValueChanged<double> onSpeed;
   final VoidCallback onLoop;
 
@@ -461,6 +512,20 @@ class _Controls extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Save this frame as a photo',
+                icon: snapping
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: context.onGlass,
+                        ),
+                      )
+                    : Icon(Icons.photo_camera_rounded, color: context.onGlass),
+                onPressed: snapping ? null : onSnap,
               ),
               IconButton(
                 tooltip: 'Loop',

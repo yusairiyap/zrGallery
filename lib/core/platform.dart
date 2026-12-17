@@ -36,6 +36,19 @@ class ScreenControl {
     }
   }
 
+  /// The frame of video [assetId] at [at], full size, as JPEG bytes.
+  /// Null if Android couldn't read it.
+  static Future<Uint8List?> snapFrame(String assetId, Duration at) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('snapFrame', {
+        'id': assetId,
+        'ms': at.inMilliseconds,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Asks for the screen's fastest refresh rate (on) or leaves it to the
   /// system (off, saves battery).
   static Future<void> highRefresh(bool on) async {

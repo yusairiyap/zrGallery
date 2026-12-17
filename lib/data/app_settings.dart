@@ -59,6 +59,11 @@ class AppSettings extends ChangeNotifier {
   /// which is lighter for the GPU.
   bool glassBlur = true;
 
+  /// The phone folders zrGallery saves into (Pictures/zrGallery/Collages
+  /// and Pictures/zrGallery/Snaps), once they exist.
+  String? collageFolderId;
+  String? snapFolderId;
+
   /// Width of the album list next to an open album on wide screens.
   double albumPaneWidth = 420;
 
@@ -102,6 +107,8 @@ class AppSettings extends ChangeNotifier {
     myFolders = _prefs.getStringList('myFolders') ?? [];
     pinnedAlbums = _prefs.getStringList('pinnedAlbums') ?? [];
     glassBlur = _prefs.getBool('glassBlur') ?? true;
+    collageFolderId = _prefs.getString('collageFolderId');
+    snapFolderId = _prefs.getString('snapFolderId');
     albumPaneWidth = _prefs.getDouble('albumPaneWidth') ?? 420;
   }
 
@@ -429,6 +436,26 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  /// Remembers the folder zrGallery saved collages ([collage]) or video
+  /// snaps into. The first time a folder is found it is also shown under
+  /// My albums; after that the user's own choice is kept.
+  void setOwnFolder({required bool collage, required String id}) {
+    final old = collage ? collageFolderId : snapFolderId;
+    if (old == id) return;
+    if (collage) {
+      collageFolderId = id;
+      _prefs.setString('collageFolderId', id);
+    } else {
+      snapFolderId = id;
+      _prefs.setString('snapFolderId', id);
+    }
+    if (!myFolders.contains(id)) {
+      myFolders.add(id);
+      _prefs.setStringList('myFolders', myFolders);
+    }
+    _changed();
+  }
+
   void setGlassBlur(bool value) {
     glassBlur = value;
     _prefs.setBool('glassBlur', value);
@@ -500,6 +527,8 @@ class AppSettings extends ChangeNotifier {
     'myFolders',
     'pinnedAlbums',
     'glassBlur',
+    'collageFolderId',
+    'snapFolderId',
     'albumPaneWidth',
   ];
 

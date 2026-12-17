@@ -237,6 +237,53 @@ class AlbumSource {
     },
   );
 
+  /// One of the folders zrGallery saves into, found by its id.
+  static AlbumSource ownFolder({
+    required String id,
+    required String name,
+    required IconData icon,
+    required String? folderId,
+  }) {
+    Future<AssetPathEntity?> find() async {
+      if (folderId == null) return null;
+      final folders = await MediaRepository.instance.folders();
+      for (final f in folders) {
+        if (f.id == folderId) return f;
+      }
+      return null;
+    }
+
+    return AlbumSource(
+      id: id,
+      name: name,
+      icon: icon,
+      isSmart: true,
+      preview: () async => _pathPreview(await find()),
+      load: () async* {
+        final path = await find();
+        if (path == null) {
+          yield const [];
+        } else {
+          yield* _streamPath(path);
+        }
+      },
+    );
+  }
+
+  static AlbumSource collages(AppSettings settings) => ownFolder(
+    id: 'smart:collages',
+    name: 'Collages',
+    icon: Icons.dashboard_rounded,
+    folderId: settings.collageFolderId,
+  );
+
+  static AlbumSource snaps(AppSettings settings) => ownFolder(
+    id: 'smart:snaps',
+    name: 'Video snaps',
+    icon: Icons.photo_camera_rounded,
+    folderId: settings.snapFolderId,
+  );
+
   /// An album made in zrGallery: its items in the order the user set.
   static AlbumSource custom(CustomAlbum album) => AlbumSource(
     id: album.sourceId,

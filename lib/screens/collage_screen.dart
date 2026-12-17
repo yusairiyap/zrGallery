@@ -5,11 +5,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:photo_manager/photo_manager.dart';
 
 import '../core/app_theme.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
+import '../data/own_folders.dart';
 import '../models/collage.dart';
 import '../models/collage_layouts.dart';
 import '../widgets/collage_view.dart';
@@ -357,7 +357,7 @@ class _CollageScreenState extends State<CollageScreen> {
                     'image',
                     Icons.image_rounded,
                     'Save as image',
-                    'PNG in Pictures/zrGallery',
+                    'PNG in your Collages album',
                   ),
                 ],
               ),
@@ -436,11 +436,13 @@ class _CollageScreenState extends State<CollageScreen> {
     showGlassToast(context, 'Saved "${saved.name}"');
   }
 
-  /// Renders the collage to a PNG and saves it to Pictures/zrGallery.
+  /// Renders the collage to a PNG and saves it to the Collages folder
+  /// (Pictures/zrGallery/Collages), which also shows under My albums.
   /// Videos are exported as their cover frame.
   Future<void> _export() async {
     final root = _root;
     if (root == null || _exporting) return;
+    final settings = AppScope.read(context);
     setState(() => _exporting = true);
     try {
       // Make sure every tile's still image is decoded before the snapshot.
@@ -460,13 +462,14 @@ class _CollageScreenState extends State<CollageScreen> {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (bytes == null) throw StateError('No image data');
-      await PhotoManager.editor.saveImage(
+      await OwnFolders.save(
+        settings,
         bytes.buffer.asUint8List(),
         filename:
             'zrGallery_collage_${DateTime.now().millisecondsSinceEpoch}.png',
-        relativePath: 'Pictures/zrGallery',
+        collage: true,
       );
-      if (mounted) showGlassToast(context, 'Saved to Pictures/zrGallery');
+      if (mounted) showGlassToast(context, 'Saved to the Collages album');
     } catch (e) {
       if (mounted) showGlassToast(context, 'Could not export: $e');
     } finally {
