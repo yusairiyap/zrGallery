@@ -138,7 +138,10 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
         .map(AlbumSource.custom)
         .where(visible)
         .toList();
-    final folders = (_folders ?? const <AlbumSource>[]).where(visible).toList();
+    final folders = settings.sortFolders(
+      (_folders ?? const <AlbumSource>[]).where(visible).toList(),
+      (a) => a.id,
+    );
     final all = [...custom, ...folders];
     final wide = context.isWide;
     AlbumSource? selected;
@@ -179,17 +182,31 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
           ),
         );
 
-    Widget card(AlbumSource a) => AlbumCard(
-      key: ValueKey(
-        a.isCustom
-            ? '${a.id}:${settings.customAlbum(a.customId!)?.assetIds.take(1).join()}'
-                  ':${settings.customAlbum(a.customId!)?.assetIds.length}'
-            : a.id,
+    // Press and hold a card to pick it up, then drag it over another card
+    // to reorder. Letting go without moving opens the album's menu.
+    Widget card(AlbumSource a) => _ReorderCard(
+      key: ValueKey('reorder:${a.id}'),
+      album: a,
+      onMenu: () => _showAlbumMenu(a),
+      onHover: (from) {
+        if (from.isCustom != a.isCustom) return;
+        if (a.isCustom) {
+          settings.moveAlbumById(from.customId!, a.customId!);
+        } else {
+          settings.moveFolder([for (final f in folders) f.id], from.id, a.id);
+        }
+      },
+      child: AlbumCard(
+        key: ValueKey(
+          a.isCustom
+              ? '${a.id}:${settings.customAlbum(a.customId!)?.assetIds.take(1).join()}'
+                    ':${settings.customAlbum(a.customId!)?.assetIds.length}'
+              : a.id,
+        ),
+        source: a,
+        selected: wide && _selectedId == a.id,
+        onTap: () => _open(a),
       ),
-      source: a,
-      selected: wide && _selectedId == a.id,
-      onTap: () => _open(a),
-      onLongPress: () => _showAlbumMenu(a),
     );
 
     final list = LayoutBuilder(
@@ -321,6 +338,75 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+/// An album card that can be picked up and dropped on another card of the
+/// same kind (custom album or folder). Cards move out of the way while the
+/// finger is still down, so the grid shows the new order live.
+class _ReorderCard extends StatefulWidget {
+  const _ReorderCard({
+    super.key,
+    required this.album,
+    required this.child,
+    required this.onHover,
+    required this.onMenu,
+  });
+
+  final AlbumSource album;
+  final Widget child;
+  final ValueChanged<AlbumSource> onHover;
+  final VoidCallback onMenu;
+
+  @override
+  State<_ReorderCard> createState() => _ReorderCardState();
+}
+
+class _ReorderCardState extends State<_ReorderCard> {
+  bool _dragging = false;
+  double _moved = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) => DragTarget<AlbumSource>(
+        onWillAcceptWithDetails: (d) {
+          final from = d.data;
+          if (from.id == widget.album.id ||
+              from.isCustom != widget.album.isCustom) {
+            return false;
+          }
+          widget.onHover(from);
+          return true;
+        },
+        builder: (context, candidates, _) => LongPressDraggable<AlbumSource>(
+          data: widget.album,
+          onDragStarted: () => setState(() {
+            _dragging = true;
+            _moved = 0;
+          }),
+          onDragUpdate: (d) => _moved += d.delta.distance,
+          onDragEnd: (_) {
+            setState(() => _dragging = false);
+            if (_moved < 12) widget.onMenu();
+          },
+          feedback: SizedBox(
+            width: box.maxWidth,
+            height: box.maxHeight,
+            child: Transform.scale(
+              scale: 1.06,
+              child: Opacity(opacity: 0.92, child: widget.child),
+            ),
+          ),
+          childWhenDragging: null,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 160),
+            opacity: _dragging ? 0.25 : 1,
+            child: widget.child,
+          ),
+        ),
+      ),
     );
   }
 }

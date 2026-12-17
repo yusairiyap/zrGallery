@@ -41,6 +41,10 @@ class AppSettings extends ChangeNotifier {
   /// Unlike the vault, no fingerprint is needed to show them again.
   Set<String> listHiddenAlbums = {};
 
+  /// Device folder ids in the order the user dragged them into. Folders not
+  /// listed keep the phone's own order after these.
+  List<String> folderOrder = [];
+
   /// Width of the album list next to an open album on wide screens.
   double albumPaneWidth = 420;
 
@@ -79,6 +83,7 @@ class AppSettings extends ChangeNotifier {
     customAlbums = _list('customAlbums', (j) => CustomAlbum.fromJson(j));
     collageFolders = _list('collageFolders', (j) => CollageFolder.fromJson(j));
     listHiddenAlbums = (_prefs.getStringList('listHiddenAlbums') ?? []).toSet();
+    folderOrder = _prefs.getStringList('folderOrder') ?? [];
     albumPaneWidth = _prefs.getDouble('albumPaneWidth') ?? 420;
   }
 
@@ -331,6 +336,46 @@ class AppSettings extends ChangeNotifier {
     _saveAlbums();
   }
 
+  /// [folders] in the saved order; new folders go after the ordered ones.
+  List<T> sortFolders<T>(List<T> folders, String Function(T) id) {
+    final rank = {
+      for (var i = 0; i < folderOrder.length; i++) folderOrder[i]: i,
+    };
+    final indexed = [for (var i = 0; i < folders.length; i++) (i, folders[i])];
+    indexed.sort((a, b) {
+      final ra = rank[id(a.$2)] ?? folderOrder.length + a.$1;
+      final rb = rank[id(b.$2)] ?? folderOrder.length + b.$1;
+      return ra.compareTo(rb);
+    });
+    return [for (final e in indexed) e.$2];
+  }
+
+  /// Moves folder [fromId] to where [toId] is. [shownIds] is the order on
+  /// screen right now.
+  void moveFolder(List<String> shownIds, String fromId, String toId) {
+    final order = [...shownIds];
+    final from = order.indexOf(fromId);
+    final to = order.indexOf(toId);
+    if (from < 0 || to < 0 || from == to) return;
+    moveItem(order, from, to);
+    // Keep the place of folders that are hidden right now.
+    folderOrder = [
+      ...order,
+      for (final id in folderOrder)
+        if (!order.contains(id)) id,
+    ];
+    _prefs.setStringList('folderOrder', folderOrder);
+    _changed();
+  }
+
+  /// Moves custom album [fromId] to where [toId] is.
+  void moveAlbumById(String fromId, String toId) {
+    final from = customAlbums.indexWhere((a) => a.id == fromId);
+    final to = customAlbums.indexWhere((a) => a.id == toId);
+    if (from < 0 || to < 0 || from == to) return;
+    moveAlbum(from, to);
+  }
+
   void moveAlbum(int from, int to) {
     moveItem(customAlbums, from, to);
     _saveAlbums();
@@ -383,6 +428,7 @@ class AppSettings extends ChangeNotifier {
     'customAlbums',
     'collageFolders',
     'listHiddenAlbums',
+    'folderOrder',
     'albumPaneWidth',
   ];
 

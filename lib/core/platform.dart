@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:photo_manager/photo_manager.dart';
 
 /// Talks to the small bit of Kotlin in MainActivity.kt.
 class ScreenControl {
@@ -9,6 +10,30 @@ class ScreenControl {
     try {
       await _channel.invokeMethod('keepOn', on);
     } catch (_) {}
+  }
+
+  /// Starts an Android drag of [assets] that other apps can take, like a
+  /// browser upload box or a chat in split screen. Must be called while the
+  /// finger is still on the screen. Returns false if Android refused.
+  static Future<bool> dragOut(List<AssetEntity> assets) async {
+    if (assets.isEmpty) return false;
+    try {
+      final thumb = await assets.first.thumbnailDataWithSize(
+        const ThumbnailSize.square(240),
+      );
+      final ok = await _channel.invokeMethod<bool>('dragOut', {
+        'ids': [for (final a in assets) a.id],
+        'videos': [for (final a in assets) a.type == AssetType.video],
+        'mimes': [
+          for (final a in assets)
+            a.mimeType ?? (a.type == AssetType.video ? 'video/*' : 'image/*'),
+        ],
+        'thumb': thumb,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Asks for the screen's fastest refresh rate (on) or leaves it to the

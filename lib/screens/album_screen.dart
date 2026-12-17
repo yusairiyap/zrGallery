@@ -6,6 +6,7 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../core/app_theme.dart';
 import '../core/layout.dart';
+import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import '../widgets/glass.dart';
@@ -127,6 +128,29 @@ class _AlbumScreenState extends State<AlbumScreen> {
   void _toggle(AssetEntity asset) => setState(() {
     if (!_selected.remove(asset.id)) _selected.add(asset.id);
   });
+
+  // Long press selects; keep holding and move the finger to drag the
+  // selected items out to another app (browser, chat, split screen).
+  bool _pressWasSelected = false;
+  bool _draggingOut = false;
+
+  void _pressStart(AssetEntity asset) {
+    _draggingOut = false;
+    _pressWasSelected = _selected.contains(asset.id);
+    if (!_pressWasSelected) setState(() => _selected.add(asset.id));
+  }
+
+  void _pressMove(List<AssetEntity> visible, LongPressMoveUpdateDetails d) {
+    if (_draggingOut || d.offsetFromOrigin.distance < 24) return;
+    _draggingOut = true;
+    ScreenControl.dragOut(_selectedItems(visible));
+  }
+
+  void _pressEnd(AssetEntity asset) {
+    // A plain long press on an item that was already picked un-picks it.
+    if (!_draggingOut && _pressWasSelected) _toggle(asset);
+    _draggingOut = false;
+  }
 
   Future<void> _pickBackground() async {
     final settings = AppScope.read(context);
@@ -339,7 +363,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
             onTap: _arranging
                 ? null
                 : () => _selecting ? _toggle(asset) : _openViewer(visible, i),
-            onLongPress: _arranging ? null : () => _toggle(asset),
+            onLongPress: _arranging ? null : () => _pressStart(asset),
+            onLongPressMove: _arranging ? null : (d) => _pressMove(visible, d),
+            onLongPressEnd: _arranging ? null : (_) => _pressEnd(asset),
           );
           if (!_arranging) return plain;
           return _ArrangeTile(

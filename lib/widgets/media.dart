@@ -43,6 +43,8 @@ class AssetTile extends StatelessWidget {
     this.selecting = false,
     this.onTap,
     this.onLongPress,
+    this.onLongPressMove,
+    this.onLongPressEnd,
     this.radius = 10,
     this.keepShape = false,
   });
@@ -52,6 +54,11 @@ class AssetTile extends StatelessWidget {
   final bool selecting;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// Finger moves while still held after a long press (used to drag the
+  /// item out to another app).
+  final GestureLongPressMoveUpdateCallback? onLongPressMove;
+  final GestureLongPressEndCallback? onLongPressEnd;
   final double radius;
   final bool keepShape;
 
@@ -73,6 +80,8 @@ class AssetTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
+      onLongPressMoveUpdate: onLongPressMove,
+      onLongPressEnd: onLongPressEnd,
       child: AnimatedScale(
         scale: selected ? 0.88 : 1,
         duration: const Duration(milliseconds: 160),

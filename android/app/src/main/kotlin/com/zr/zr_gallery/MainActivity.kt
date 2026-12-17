@@ -1,7 +1,21 @@
 package com.zr.zr_gallery
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ContentUris
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Point
+import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
+import android.view.View
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -63,6 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                         result.success(null)
                     }
+                    "dragOut" -> result.success(dragOut(call.arguments as Map<*, *>))
                     "highRefresh" -> {
                         highRefresh = call.arguments == true
                         preferHighRefreshRate()
@@ -71,5 +86,91 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    // Starts a system drag that other apps (a browser, chat, notes, or an app
+    // in split screen) can drop. The items go as MediaStore content links,
+    // and the drop target gets read access to just those items.
+    private fun dragOut(args: Map<*, *>): Boolean {
+        val ids = (args["ids"] as? List<*>)?.mapNotNull { (it as? String)?.toLongOrNull() }
+            ?: return false
+        if (ids.isEmpty()) return false
+        val videos = (args["videos"] as? List<*>)?.map { it == true } ?: emptyList()
+        val mimes = (args["mimes"] as? List<*>)?.mapNotNull { it as? String }
+            ?.distinct()?.toTypedArray() ?: arrayOf("image/*")
+        val uris = ids.mapIndexed { i, id ->
+            val base = if (videos.getOrNull(i) == true) {
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            } else {
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            }
+            ContentUris.withAppendedId(base, id)
+        }
+        val clip = ClipData(ClipDescription("zrGallery", mimes), ClipData.Item(uris[0]))
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        val bytes = args["thumb"] as? ByteArray
+        val bitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val view = window.decorView
+        return view.startDragAndDrop(
+            clip,
+            ThumbShadow(view, bitmap, uris.size),
+            null,
+            View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ,
+        )
+    }
+
+    // The picture under the finger while dragging: a rounded thumbnail,
+    // with a count badge when several items go.
+    private class ThumbShadow(
+        view: View,
+        private val bitmap: Bitmap?,
+        private val count: Int,
+    ) : View.DragShadowBuilder(view) {
+        private val density = view.resources.displayMetrics.density
+        private val size = (128 * density).toInt()
+
+        override fun onProvideShadowMetrics(outSize: Point, outTouch: Point) {
+            outSize.set(size, size)
+            outTouch.set(size / 2, size / 2)
+        }
+
+        override fun onDrawShadow(canvas: Canvas) {
+            val s = size.toFloat()
+            val clip = Path().apply {
+                addRoundRect(RectF(0f, 0f, s, s), 18 * density, 18 * density, Path.Direction.CW)
+            }
+            canvas.save()
+            canvas.clipPath(clip)
+            val bmp = bitmap
+            if (bmp == null) {
+                canvas.drawColor(Color.DKGRAY)
+            } else {
+                val side = minOf(bmp.width, bmp.height)
+                val left = (bmp.width - side) / 2
+                val top = (bmp.height - side) / 2
+                canvas.drawBitmap(
+                    bmp,
+                    Rect(left, top, left + side, top + side),
+                    RectF(0f, 0f, s, s),
+                    Paint(Paint.FILTER_BITMAP_FLAG),
+                )
+            }
+            canvas.restore()
+            if (count > 1) {
+                val r = 15 * density
+                val cx = s - r - 6 * density
+                val cy = r + 6 * density
+                canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(124, 92, 255)
+                })
+                val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 13 * density
+                    textAlign = Paint.Align.CENTER
+                    isFakeBoldText = true
+                }
+                canvas.drawText(count.toString(), cx, cy - (text.ascent() + text.descent()) / 2, text)
+            }
+        }
     }
 }
