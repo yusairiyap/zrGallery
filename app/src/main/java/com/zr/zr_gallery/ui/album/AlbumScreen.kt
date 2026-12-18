@@ -1,0 +1,425 @@
+package com.zr.zr_gallery.ui.album
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.HideImage
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoAlbum
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zr.zr_gallery.data.AlbumSource
+import com.zr.zr_gallery.data.MediaItem
+import com.zr.zr_gallery.model.moved
+import com.zr.zr_gallery.ui.common.AppBackdrop
+import com.zr.zr_gallery.ui.common.AssetTile
+import com.zr.zr_gallery.ui.common.FolderBackground
+import com.zr.zr_gallery.ui.common.GlassScreen
+import com.zr.zr_gallery.ui.common.Shimmer
+import com.zr.zr_gallery.ui.common.addToAlbum
+import com.zr.zr_gallery.ui.common.anchor
+import com.zr.zr_gallery.ui.common.app
+import com.zr.zr_gallery.ui.common.deleteFiles
+import com.zr.zr_gallery.ui.common.dragOut
+import com.zr.zr_gallery.ui.common.holdToPeek
+import com.zr.zr_gallery.ui.common.itemSortEntries
+import com.zr.zr_gallery.ui.common.moveOrCopyFiles
+import com.zr.zr_gallery.ui.common.pinchColumns
+import com.zr.zr_gallery.ui.common.rememberAccent
+import com.zr.zr_gallery.ui.common.rememberAnchor
+import com.zr.zr_gallery.ui.common.rememberItems
+import com.zr.zr_gallery.ui.common.rememberLibrary
+import com.zr.zr_gallery.ui.common.statusTop
+import com.zr.zr_gallery.ui.common.tileGestures
+import com.zr.zr_gallery.ui.glass.Glass
+import com.zr.zr_gallery.ui.glass.GlassIconButton
+import com.zr.zr_gallery.ui.glass.LocalOverlays
+import com.zr.zr_gallery.ui.glass.MenuEntry
+import com.zr.zr_gallery.ui.nav.LocalNav
+import com.zr.zr_gallery.ui.nav.Route
+import com.zr.zr_gallery.ui.theme.AccentScope
+import com.zr.zr_gallery.ui.theme.Ink
+import com.zr.zr_gallery.ui.theme.gridColumnsFor
+import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
+
+/**
+ * One folder, smart album or album made here: its background, a uniform
+ * or masonry grid, and multi-select for collages, slideshows and more.
+ */
+@Composable
+fun AlbumScreen(source: AlbumSource, embedded: Boolean = false, inVault: Boolean = false) {
+    val settings = app.settings
+    val background = settings.backgroundFor(source.id)
+    val lib = rememberLibrary()
+    val accent = rememberAccent(background?.let { lib.item(it) })
+    AccentScope(accent) {
+        AlbumBody(source, embedded, inVault, background)
+    }
+}
+
+@Composable
+private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, background: String?) {
+    val settings = app.settings
+    val nav = LocalNav.current
+    val overlays = LocalOverlays.current
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val lib = rememberLibrary()
+    val all = rememberItems(source, lib, includeHidden = inVault)
+    val visible = remember(all, inVault, settings.hiddenAssets) {
+        if (inVault && source.id == "smart:hidden") all.filter { it.key in settings.hiddenAssets } else all
+    }
+    val selected = remember { mutableStateListOf<String>() }
+    val selecting = selected.isNotEmpty()
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    var peek by remember { mutableStateOf(false) }
+    var pinching by remember { mutableStateOf(false) }
+    val customId = source.customId
+    val accent = MaterialTheme.colorScheme.primary
+
+    BackHandler(enabled = selecting || arranging) { selected.clear(); arranging = false }
+
+    fun toggle(item: MediaItem) { if (!selected.remove(item.key)) selected.add(item.key) }
+    fun selectedItems() = visible.filter { it.key in selected }
+    fun openViewer(i: Int) = nav.push(Route.Viewer(visible, i, source, inVault))
+    val setPeek: (Boolean) -> Unit = { v ->
+        if (!(v && (selecting || arranging)) && peek != v) {
+            if (v) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            peek = v
+        }
+    }
+    val menuAnchor = rememberAnchor()
+    val gridAlpha by animateFloatAsState(if (peek) 0f else 1f, tween(220), label = "peek")
+    val top = statusTop()
+
+    fun menu(): List<MenuEntry> = buildList {
+        val custom = customId != null
+        if (custom) {
+            add(MenuEntry.Item(Icons.Rounded.AddPhotoAlternate, "Add items") {
+                nav.push(Route.Picker("Add to ${source.name}", listOf(AlbumSource.recent()), multiple = true) { picked ->
+                    val n = settings.addToAlbum(customId!!, picked.map { it.key })
+                    overlays.toast("$n added")
+                })
+            })
+            add(MenuEntry.Item(Icons.Rounded.SwapHoriz, "Arrange items", "Hold and drag to a new spot") { selected.clear(); arranging = true })
+        }
+        add(MenuEntry.Item(Icons.Rounded.Checklist, "Select items", "Or long-press any item") { visible.firstOrNull()?.let { selected.add(it.key) } })
+        add(MenuEntry.Item(Icons.Rounded.Wallpaper, if (custom) "Album background" else "Folder background", "Any photo or video, it loops") {
+            nav.push(Route.Picker(if (custom) "Album background" else "Folder background", listOf(source, AlbumSource.recent())) { picked ->
+                picked.firstOrNull()?.let { settings.setBackground(source.id, it.key) }
+            })
+        })
+        if (background != null) add(MenuEntry.Item(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(source.id, null) })
+        if (!source.isSmart && !inVault && !custom) add(MenuEntry.Item(Icons.Rounded.Lock, "Move folder to vault") {
+            settings.setAlbumHidden(source.id, true)
+            if (!embedded) nav.pop()
+        })
+        if (inVault && !source.isSmart) add(MenuEntry.Item(Icons.Rounded.LockOpen, "Take folder out of vault") {
+            settings.setAlbumHidden(source.id, false)
+            nav.pop()
+        })
+        if (!custom) { add(MenuEntry.Divider); addAll(itemSortEntries(settings)) }
+    }
+
+    GlassScreen(
+        background = {
+            if (!embedded) AppBackdrop(Modifier.fillMaxSize())
+            if (background != null) FolderBackground(background, Modifier.fillMaxSize())
+        },
+        bars = {
+            // Top bar.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top + 10.dp).alpha(gridAlpha),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when {
+                    arranging -> GlassIconButton(Icons.Rounded.Check, "Done", { arranging = false }, active = true)
+                    selecting -> GlassIconButton(Icons.Rounded.Close, "Clear selection", { selected.clear() })
+                    !embedded -> GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { nav.pop() })
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    when { arranging -> "Hold and drag to arrange"; selecting -> "${selected.size} selected"; else -> "" },
+                    color = Ink.onGlass, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                when {
+                    arranging -> {}
+                    selecting -> GlassIconButton(Icons.Rounded.SelectAll, "Select all", {
+                        visible.forEach { if (it.key !in selected) selected.add(it.key) }
+                    })
+                    else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassIconButton(
+                            if (settings.masonry) Icons.Rounded.GridView else Icons.Rounded.Dashboard,
+                            if (settings.masonry) "Uniform grid" else "Masonry grid",
+                            { settings.setMasonry(!settings.masonry) },
+                        )
+                        GlassIconButton(Icons.Rounded.Slideshow, "Slideshow", {
+                            if (visible.isNotEmpty()) nav.push(Route.Slideshow(visible))
+                        })
+                        GlassIconButton(Icons.Rounded.MoreVert, "More", { overlays.menu(menuAnchor.rect, menu()) }, Modifier.anchor(menuAnchor))
+                    }
+                }
+            }
+            // Selection actions.
+            AnimatedVisibility(
+                selecting,
+                Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                Glass(
+                    Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp).widthIn(max = 640.dp),
+                    shape = RoundedCornerShape(32.dp), strong = true,
+                ) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        ActionButton(Icons.Rounded.DashboardCustomize, "Collage") {
+                            val ids = selectedItems().map { it.key }; selected.clear(); nav.push(Route.Collage(ids = ids))
+                        }
+                        ActionButton(Icons.Rounded.Slideshow, "Slideshow") { nav.push(Route.Slideshow(selectedItems())) }
+                        ActionButton(Icons.Rounded.Favorite, "Favorite") {
+                            val ids = selectedItems().map { it.key }
+                            settings.setFavorites(ids, !ids.all(settings::isFavorite)); selected.clear()
+                        }
+                        if (!inVault) ActionButton(Icons.Rounded.PhotoAlbum, "Album") {
+                            scope.launch { if (addToAlbum(overlays, selectedItems())) selected.clear() }
+                        }
+                        if (customId != null) {
+                            ActionButton(Icons.Rounded.DriveFileMove, "Move") {
+                                scope.launch { if (addToAlbum(overlays, selectedItems(), customId, move = true)) selected.clear() }
+                            }
+                            ActionButton(Icons.Rounded.RemoveCircleOutline, "Remove") {
+                                settings.removeFromAlbum(customId, selectedItems().map { it.key })
+                                overlays.toast("Removed from album. The files are untouched.")
+                                selected.clear()
+                            }
+                        }
+                        val folderId = if (source.isFolder) source.id else null
+                        ActionButton(Icons.Outlined.DriveFileMove, "Move file") {
+                            scope.launch { if (moveOrCopyFiles(overlays, selectedItems(), true, folderId) > 0) selected.clear() }
+                        }
+                        ActionButton(Icons.Rounded.FileCopy, "Copy file") {
+                            scope.launch { if (moveOrCopyFiles(overlays, selectedItems(), false, folderId) > 0) selected.clear() }
+                        }
+                        ActionButton(Icons.Rounded.Delete, "Delete") {
+                            scope.launch { if (deleteFiles(overlays, selectedItems()).isNotEmpty()) selected.clear() }
+                        }
+                        if (selected.size == 1) ActionButton(Icons.Rounded.Wallpaper, "Background") {
+                            settings.setBackground(source.id, selected.first()); selected.clear()
+                        }
+                        ActionButton(if (inVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, if (inVault) "Unhide" else "Hide") {
+                            settings.setAssetsHidden(selectedItems().map { it.key }, !inVault)
+                            overlays.toast(if (inVault) "Moved out of the vault" else "Moved to the vault")
+                            selected.clear()
+                        }
+                    }
+                }
+            }
+        },
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val widthDp = maxWidth.value
+            val columns = gridColumnsFor(settings.columns, widthDp)
+            val masonry = settings.masonry && !arranging
+            val flat = settings.gridStyle == "flat"
+            val side = if (flat) 0.dp else if (masonry) 10.dp else 6.dp
+            val gap = if (flat) 0.dp else 4.dp
+            val radius = if (flat) 0 else 12
+            val d = LocalDensity.current
+            val cellPx = with(d) { ((maxWidth - side * 2) / columns).roundToPx() }
+            val header: @Composable () -> Unit = {
+                Column(
+                    Modifier.fillMaxWidth().holdToPeek(setPeek)
+                        .padding(start = 14.dp, end = 14.dp, top = top + 76.dp + if (background == null) 8.dp else 120.dp, bottom = 16.dp),
+                ) {
+                    Text(source.name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Ink.onGlass)
+                    Text(if (!lib.loaded) "Loading…" else "${visible.size} items", color = Ink.muted)
+                }
+            }
+            val footer: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().height(140.dp).holdToPeek(setPeek)) }
+            val tile: @Composable (Int, MediaItem, Modifier) -> Unit = { i, item, mod ->
+                var wasSelected by remember { mutableStateOf(false) }
+                var draggedOut by remember { mutableStateOf(false) }
+                AssetTile(
+                    item, cellPx,
+                    mod.tileGestures(
+                        enabled = !arranging,
+                        onTap = { if (selecting) toggle(item) else openViewer(i) },
+                        onLongPress = {
+                            draggedOut = false
+                            wasSelected = item.key in selected
+                            if (!wasSelected) selected.add(item.key)
+                        },
+                        onHoldMove = { off ->
+                            if (!draggedOut && off.getDistance() > with(d) { 24.dp.toPx() }) {
+                                draggedOut = true
+                                dragOut(view, selectedItems(), accent.toArgb())
+                            }
+                        },
+                        onRelease = { if (!draggedOut && wasSelected) toggle(item) },
+                    ),
+                    selected = item.key in selected,
+                    selecting = selecting,
+                    favorite = settings.isFavorite(item.key),
+                    radius = radius,
+                )
+            }
+            val gridMod = Modifier.fillMaxSize().alpha(gridAlpha)
+                .pinchColumns(columns, 1, 8, { settings.setColumns(it) }, { pinching = it })
+            val pad = PaddingValues(horizontal = side)
+            when {
+                arranging && customId != null -> {
+                    val state = rememberLazyGridState()
+                    val reorder = rememberReorderableLazyGridState(state) { from, to ->
+                        val ids = settings.customAlbum(customId)?.assetIds ?: return@rememberReorderableLazyGridState
+                        val a = ids.indexOf(from.key as? String); val b = ids.indexOf(to.key as? String)
+                        if (a >= 0 && b >= 0) settings.setAlbumItems(customId, ids.moved(a, b))
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    LazyVerticalGrid(
+                        GridCells.Fixed(columns), gridMod, state, pad,
+                        verticalArrangement = Arrangement.spacedBy(gap), horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "header") { header() }
+                        itemsIndexed(visible, key = { _, it -> it.key }) { i, item ->
+                            ReorderableItem(reorder, item.key) { dragging ->
+                                val s by animateFloatAsState(if (dragging) 1.08f else 1f, label = "lift")
+                                Box(Modifier.aspectRatio(1f).scale(s).longPressDraggableHandle()) {
+                                    AssetTile(item, cellPx, Modifier.fillMaxSize(), radius = radius)
+                                }
+                            }
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "footer") { footer() }
+                    }
+                }
+                !lib.loaded -> LazyVerticalGrid(GridCells.Fixed(columns), gridMod, contentPadding = pad, userScrollEnabled = false,
+                    verticalArrangement = Arrangement.spacedBy(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                    items(columns * 6) { Shimmer(Modifier.aspectRatio(1f).clip(RoundedCornerShape(radius.dp))) }
+                }
+                masonry -> {
+                    val state = rememberLazyStaggeredGridState()
+                    LazyVerticalStaggeredGrid(
+                        StaggeredGridCells.Fixed(columns), gridMod, state, pad,
+                        verticalItemSpacing = gap, horizontalArrangement = Arrangement.spacedBy(gap),
+                        userScrollEnabled = !pinching,
+                    ) {
+                        item(span = StaggeredGridItemSpan.FullLine, key = "header") { header() }
+                        itemsIndexed(visible, key = { _, it -> it.key }) { i, item ->
+                            tile(i, item, Modifier.aspectRatio(item.ratio.coerceIn(0.4f, 2.5f)))
+                        }
+                        item(span = StaggeredGridItemSpan.FullLine, key = "footer") { footer() }
+                    }
+                }
+                else -> {
+                    val state = rememberLazyGridState()
+                    LazyVerticalGrid(
+                        GridCells.Fixed(columns), gridMod, state, pad,
+                        verticalArrangement = Arrangement.spacedBy(gap), horizontalArrangement = Arrangement.spacedBy(gap),
+                        userScrollEnabled = !pinching,
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "header") { header() }
+                        itemsIndexed(visible, key = { _, it -> it.key }) { i, item -> tile(i, item, Modifier.aspectRatio(1f)) }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "footer") { footer() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, tint = Ink.accent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink.onGlass, maxLines = 1)
+    }
+}
+

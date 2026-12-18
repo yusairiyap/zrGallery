@@ -24,6 +24,8 @@ object ActivityBridge {
     private var open: ActivityResultLauncher<Array<String>>? = null
     private var senderResult: CompletableDeferred<Boolean>? = null
     private var docResult: CompletableDeferred<Uri?>? = null
+    private var permission: ActivityResultLauncher<String>? = null
+    private var permissionResult: CompletableDeferred<Boolean>? = null
 
     /** Call from onCreate, before the activity starts. */
     fun attach(a: FragmentActivity) {
@@ -37,6 +39,9 @@ object ActivityBridge {
         open = a.registerForActivityResult(ActivityResultContracts.OpenDocument()) {
             docResult?.complete(it)
         }
+        permission = a.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            permissionResult?.complete(it)
+        }
     }
 
     fun detach(a: FragmentActivity) {
@@ -44,7 +49,19 @@ object ActivityBridge {
             activity = null
             senderResult?.complete(false)
             docResult?.complete(null)
+            permissionResult?.complete(false)
         }
+    }
+
+    /** True when [name] is already granted, or the user grants it now. */
+    suspend fun requestPermission(name: String): Boolean {
+        val a = activity ?: return false
+        if (ContextCompat.checkSelfPermission(a, name) == android.content.pm.PackageManager.PERMISSION_GRANTED) return true
+        val launcher = permission ?: return false
+        val d = CompletableDeferred<Boolean>()
+        permissionResult = d
+        launcher.launch(name)
+        return d.await()
     }
 
     /** Shows a system dialog; true when the user allowed it. */

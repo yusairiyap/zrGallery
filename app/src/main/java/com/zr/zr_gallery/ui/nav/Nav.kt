@@ -30,7 +30,7 @@ sealed class Route {
     open val opaque: Boolean get() = true
 
     data object Home : Route()
-    data class Album(val source: AlbumSource) : Route()
+    data class Album(val source: AlbumSource, val inVault: Boolean = false) : Route()
     data class Viewer(
         val items: List<MediaItem>,
         val start: Int,
@@ -45,12 +45,16 @@ sealed class Route {
     data class Collage(val presetId: String? = null, val ids: List<String> = emptyList()) : Route()
     data class Slideshow(val items: List<MediaItem>, val start: Int = 0) : Route()
     data object Vault : Route()
+    /** Pick photos from [sources]; [multiple] false returns on the first tap. */
     data class Picker(
         val title: String,
-        val action: String,
-        val exclude: Set<String> = emptySet(),
-        val onPicked: (List<String>) -> Unit,
-    ) : Route()
+        val sources: List<AlbumSource>,
+        val multiple: Boolean = false,
+        val onPicked: (List<MediaItem>) -> Unit,
+    ) : Route() {
+        /** Keeps the screen below alive so it can take the picked items. */
+        override val opaque: Boolean get() = false
+    }
 
     data class SettingsPage(val category: String) : Route()
 }

@@ -50,7 +50,7 @@ data class AlbumSource(
      */
     fun items(lib: Library, settings: AppSettings, includeHidden: Boolean = false): List<MediaItem> {
         var list = pick(lib, settings)
-        if (!includeHidden) {
+        if (!includeHidden && id != "smart:hidden") {
             val hidden = settings.hiddenAssets
             if (hidden.isNotEmpty()) list = list.filterNot { it.key in hidden }
         }

@@ -1,0 +1,814 @@
+package com.zr.zr_gallery.ui.settings
+
+import android.Manifest
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.BuildCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoAlbum
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.SwipeVertical
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.ZoomOutMap
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zr.zr_gallery.BuildConfig
+import com.zr.zr_gallery.data.AlbumSource
+import com.zr.zr_gallery.data.ActivityBridge
+import com.zr.zr_gallery.data.AppSettings
+import com.zr.zr_gallery.data.NotABackupException
+import com.zr.zr_gallery.ui.common.AppBackdrop
+import com.zr.zr_gallery.ui.common.GlassScreen
+import com.zr.zr_gallery.ui.common.PageTitle
+import com.zr.zr_gallery.ui.common.albumSortEntries
+import com.zr.zr_gallery.ui.common.albumSortLabels
+import com.zr.zr_gallery.ui.common.anchor
+import com.zr.zr_gallery.ui.common.app
+import com.zr.zr_gallery.ui.common.itemSortEntries
+import com.zr.zr_gallery.ui.common.itemSortLabels
+import com.zr.zr_gallery.ui.common.navClearance
+import com.zr.zr_gallery.ui.common.rememberAnchor
+import com.zr.zr_gallery.ui.common.statusTop
+import com.zr.zr_gallery.ui.glass.Glass
+import com.zr.zr_gallery.ui.glass.GlassIconButton
+import com.zr.zr_gallery.ui.glass.LocalOverlays
+import com.zr.zr_gallery.ui.glass.MenuEntry
+import com.zr.zr_gallery.ui.glass.Overlays
+import com.zr.zr_gallery.ui.glass.SheetPanel
+import com.zr.zr_gallery.ui.glass.SheetRow
+import com.zr.zr_gallery.ui.glass.SheetTitle
+import com.zr.zr_gallery.ui.nav.LocalNav
+import com.zr.zr_gallery.ui.nav.Nav
+import com.zr.zr_gallery.ui.nav.Route
+import com.zr.zr_gallery.ui.theme.Ink
+import com.zr.zr_gallery.ui.theme.LocalDark
+import com.zr.zr_gallery.ui.theme.Seed
+import com.zr.zr_gallery.ui.theme.accentPresets
+import com.zr.zr_gallery.ui.theme.backgroundPresets
+import com.zr.zr_gallery.ui.theme.presetById
+import com.zr.zr_gallery.ui.vault.openVault
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** One settings group. Its rows are built by [CategoryItems] so they always show current values. */
+private class Category(
+    val id: String,
+    val title: String,
+    val icon: ImageVector,
+    val color: Color,
+    val summary: String,
+)
+
+private val sizeLabels = mapOf("small" to "Small", "medium" to "Medium", "large" to "Large")
+
+private fun themeLabel(mode: Int) = when (mode) { 1 -> "Light"; 2 -> "Dark"; else -> "Auto" }
+
+private fun backgroundLabel(value: String) = when {
+    value.startsWith("grad:") -> presetById(value.removePrefix("grad:"))?.name ?: "Default glow"
+    value.startsWith("color:") -> "Plain colour"
+    value.startsWith("asset:") -> "Your photo or video"
+    else -> "Default glow"
+}
+
+private val version: String get() =
+    if (BuildConfig.BUILD_NUMBER > 0) "2.0 (build ${BuildConfig.BUILD_NUMBER})" else "2.0"
+
+private fun categories(s: AppSettings) = listOf(
+    Category("look", "Look", Icons.Rounded.Palette, Color(0xFF8E7CFF),
+        "${themeLabel(s.themeMode)} · ${sizeLabels[s.uiSize]} · ${backgroundLabel(s.appBackground)}"),
+    Category("grid", "Grid and albums", Icons.Rounded.GridView, Color(0xFF2FB7A8),
+        "${if (s.flatGrid) "Edge to edge" else "Rounded"} · ${s.columns} per row"),
+    Category("videos", "Videos", Icons.Rounded.SmartDisplay, Color(0xFFFF7A59),
+        if (s.videoSwipeCloses) "Swipe down to close" else "Swipe for volume"),
+    Category("slideshow", "Slideshow", Icons.Rounded.Slideshow, Color(0xFFF2B33D),
+        "${s.slideSeconds.roundToInt()} s per photo"),
+    Category("backup", "Backup and restore", Icons.Rounded.CloudSync, Color(0xFF4C9AFF),
+        "Albums, collages and settings"),
+    Category("privacy", "Privacy", Icons.Rounded.Fingerprint, Color(0xFFE5577C),
+        "${s.hiddenAssets.size} items in the vault"),
+    Category("about", "About", Icons.Rounded.Info, Color(0xFF8A8FA3), "Version $version"),
+)
+
+/** Fourth tab. On a wide screen the chosen group opens beside the list; on a phone it gets its own page. */
+@Composable
+fun SettingsTab() {
+    val s = app.settings
+    val nav = LocalNav.current
+    var selected by rememberSaveable { mutableStateOf("look") }
+    val cats = categories(s)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 720.dp
+        val list: @Composable (Modifier) -> Unit = { mod ->
+            LazyColumn(mod, contentPadding = PaddingValues(bottom = navClearance())) {
+                item { PageTitle("Settings") }
+                item {
+                    Glass(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), strong = true) {
+                        Column(Modifier.padding(vertical = 6.dp)) {
+                            for (c in cats) {
+                                CategoryRow(c, wide && c.id == selected) {
+                                    if (wide) selected = c.id else nav.push(Route.SettingsPage(c.id))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!wide) {
+            list(Modifier.fillMaxSize())
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                list(Modifier.width(360.dp))
+                val current = cats.firstOrNull { it.id == selected } ?: cats.first()
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                        .padding(start = 8.dp, end = 20.dp, top = statusTop() + 30.dp, bottom = navClearance()),
+                ) {
+                    Text(
+                        current.title.uppercase(), letterSpacing = 1.2.sp, fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold, color = Ink.muted,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                    )
+                    Section { CategoryItems(current.id) }
+                }
+            }
+        }
+    }
+}
+
+/** One settings group as its own page (phones). */
+@Composable
+fun SettingsPageScreen(category: String) {
+    val s = app.settings
+    val nav = LocalNav.current
+    val cat = categories(s).firstOrNull { it.id == category } ?: categories(s).first()
+    GlassScreen(
+        bars = {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusTop() + 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { nav.pop() })
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    cat.title, color = Ink.onGlass, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = statusTop() + 72.dp)
+                .navigationBarsPadding().padding(bottom = 24.dp),
+        ) {
+            Section { CategoryItems(cat.id) }
+        }
+    }
+}
+
+@Composable
+private fun CategoryRow(c: Category, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) Ink.accent.copy(alpha = 0.12f) else Color.Transparent, label = "sel")
+    Row(
+        Modifier.fillMaxWidth().background(bg).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(38.dp).background(c.color, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(c.icon, null, tint = Color.White, modifier = Modifier.size(21.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.title, color = Ink.onGlass, fontWeight = FontWeight.SemiBold)
+            Text(c.summary, color = Ink.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = Ink.muted)
+    }
+}
+
+@Composable
+private fun Section(content: @Composable () -> Unit) {
+    Glass(Modifier.fillMaxWidth(), strong = true) {
+        Column(Modifier.padding(vertical = 6.dp)) { content() }
+    }
+}
+
+@Composable
+private fun CategoryItems(id: String) {
+    when (id) {
+        "look" -> LookItems()
+        "grid" -> GridItems()
+        "videos" -> VideoItems()
+        "slideshow" -> SlideshowItems()
+        "backup" -> BackupItems()
+        "privacy" -> PrivacyItems()
+        else -> AboutItems()
+    }
+}
+
+// Rows -------------------------------------------------------------------------------------------
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Ink.muted, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Ink.onGlass, fontSize = 16.sp)
+                if (subtitle != null) Text(subtitle, color = Ink.muted, fontSize = 13.sp)
+            }
+            trailing?.invoke()
+        }
+        below?.invoke()
+    }
+}
+
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, subtitle: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    SettingRow(icon, title, subtitle, onClick = { onChange(!value) }, trailing = {
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = value, onCheckedChange = onChange)
+    })
+}
+
+@Composable
+private fun SliderRow(
+    icon: ImageVector,
+    title: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onChange: (Float) -> Unit,
+) {
+    SettingRow(icon, title, below = {
+        Slider(
+            value = value, onValueChange = onChange, valueRange = range, steps = steps,
+            modifier = Modifier.padding(start = 34.dp),
+        )
+    })
+}
+
+@Composable
+private fun Chevron() = Icon(Icons.Rounded.ChevronRight, null, tint = Ink.muted)
+
+// Look --------------------------------------------------------------------------------------------
+
+@Composable
+private fun LookItems() {
+    val s = app.settings
+    val overlays = LocalOverlays.current
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val modes = listOf(Triple(0, "Auto", Icons.Rounded.BrightnessAuto), Triple(1, "Light", Icons.Rounded.LightMode), Triple(2, "Dark", Icons.Rounded.DarkMode))
+        modes.forEachIndexed { i, (mode, label, icon) ->
+            SegmentedButton(
+                selected = s.themeMode == mode,
+                onClick = { s.setThemeMode(mode) },
+                shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                icon = { Icon(icon, null, Modifier.size(18.dp)) },
+            ) { Text(label) }
+        }
+    }
+    UiSizePicker()
+    AccentPicker(scope, overlays)
+    SettingRow(Icons.Rounded.Wallpaper, "App background", backgroundLabel(s.appBackground), onClick = {
+        scope.launch { pickBackground(overlays, nav) }
+    }, trailing = { Chevron() })
+    SwitchRow(Icons.Rounded.BlurOn, "Glass blur", "Frosted panels. Turn off to save battery", s.glassBlur, s::setGlassBlur)
+    SwitchRow(Icons.Rounded.Speed, "High refresh rate", "Smoother scrolling, uses a bit more battery", s.highRefresh, s::setHighRefresh)
+}
+
+/** Small, medium or large: three little phones, each drawn at the size the app would be. */
+@Composable
+private fun UiSizePicker() {
+    val s = app.settings
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text("App size", color = Ink.onGlass, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (id in AppSettings.uiSizes) {
+                val on = s.uiSize == id
+                val k = when (id) { "small" -> 0.82f; "large" -> 1.2f; else -> 1f }
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Ink.accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .border(if (on) 2.dp else 1.dp, if (on) Ink.accent else Ink.muted.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+                        .clickable { s.setUiSize(id) }
+                        .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    PhonePreview(k)
+                    Spacer(Modifier.height(6.dp))
+                    Text(sizeLabels[id] ?: id, color = if (on) Ink.accent else Ink.onGlass, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** A tiny phone with a title, a grid and a floating bar, drawn at size [k]. */
+@Composable
+private fun PhonePreview(k: Float) {
+    val accent = Ink.accent
+    val ink = Ink.onGlass
+    val muted = Ink.muted.copy(alpha = 0.35f)
+    Canvas(Modifier.size(44.dp, 74.dp)) {
+        val u = size.width / 44f
+        drawRoundRect(muted, cornerRadius = CornerRadius(9 * u), style = Stroke(1.5f * u))
+        val pad = 4 * u
+        drawRoundRect(ink.copy(alpha = 0.7f), Offset(pad, pad), Size(18 * k * u, 4 * k * u), CornerRadius(2 * u))
+        val cell = 9f * k
+        val cols = (32f / cell).toInt().coerceIn(2, 5)
+        val gap = 1.5f * u
+        val side = (36 * u - (cols - 1) * gap) / cols
+        val top = pad + 4 * k * u + 3 * k * u
+        val bottom = size.height - pad - 6 * k * u - 3 * u
+        var row = 0
+        while (true) {
+            val y = top + row * (side + gap)
+            if (y + side > bottom) break
+            for (c in 0 until cols) {
+                val i = row * cols + c
+                drawRoundRect(
+                    accent.copy(alpha = 0.25f + (i % 3) * 0.15f),
+                    Offset(pad + c * (side + gap), y), Size(side, side), CornerRadius(1.5f * u),
+                )
+            }
+            row++
+        }
+        val bw = 26 * k * u
+        drawRoundRect(muted, Offset((size.width - bw) / 2, size.height - pad - 6 * k * u), Size(bw, 6 * k * u), CornerRadius(4 * u))
+    }
+}
+
+/** Auto, the presets and a custom colour. */
+@Composable
+private fun AccentPicker(scope: CoroutineScope, overlays: Overlays) {
+    val s = app.settings
+    val current = s.accentColor
+    val isPreset = current == null || accentPresets.any { argb(it) == current }
+    Column(Modifier.padding(start = 16.dp, top = 6.dp, bottom = 8.dp)) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Palette, null, tint = Ink.muted)
+            Spacer(Modifier.width(18.dp))
+            Text("Accent colour", color = Ink.onGlass, fontSize = 16.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.foundation.layout.Row(Modifier.horizontalScroll(rememberScrollState())) {
+            Dot(current == null, { s.setAccentColor(null) },
+                brush = Brush.sweepGradient(listOf(Color(0xFF7C5CFF), Color(0xFF00B3C7), Color(0xFFF2B01E), Color(0xFFFF4D6A), Color(0xFF7C5CFF)))) {
+                Icon(Icons.Rounded.AutoAwesome, "Auto, follows folder backgrounds", tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+            for (c in accentPresets) Dot(current == argb(c), { s.setAccentColor(argb(c)) }, brush = Brush.linearGradient(listOf(c, c)))
+            val custom = if (isPreset) null else Color(current!!.toInt())
+            Dot(
+                !isPreset,
+                {
+                    scope.launch {
+                        pickColor(overlays, custom ?: current?.let { Color(it.toInt()) } ?: Seed, "Accent colour")?.let { s.setAccentColor(argb(it)) }
+                    }
+                },
+                brush = if (custom != null) Brush.linearGradient(listOf(custom, custom))
+                else Brush.linearGradient(listOf(Ink.onGlass.copy(alpha = 0.15f), Ink.onGlass.copy(alpha = 0.05f))),
+            ) {
+                Icon(Icons.Rounded.Colorize, "Custom colour", tint = if (custom == null) Ink.onGlass else Color.White, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+    }
+}
+
+private fun argb(c: Color): Long = c.toArgb().toLong() and 0xFFFFFFFFL
+
+@Composable
+private fun Dot(selected: Boolean, onClick: () -> Unit, brush: Brush, content: @Composable () -> Unit = {}) {
+    Box(
+        Modifier.padding(end = 10.dp).size(38.dp)
+            .border(2.dp, if (selected) Ink.onGlass else Color.Transparent, CircleShape)
+            .padding(3.dp).clip(CircleShape).background(brush).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+private suspend fun pickBackground(overlays: Overlays, nav: Nav) {
+    val s = app.settings
+    val choice = overlays.sheet<String> { done -> BackgroundSheet(s.appBackground, done) } ?: return
+    when (choice) {
+        "pick-color" -> {
+            val now = s.appBackground.removePrefix("color:").toLongOrNull()?.let { Color(it.toInt()) } ?: Seed
+            pickColor(overlays, now, "Background colour")?.let { s.setAppBackground("color:${argb(it)}") }
+        }
+        "pick-asset" -> nav.push(
+            Route.Picker("Choose a background", listOf(AlbumSource.recent(), AlbumSource.photos(), AlbumSource.videos())) { picked ->
+                picked.firstOrNull()?.let { s.setAppBackground("asset:${it.key}") }
+            },
+        )
+        else -> s.setAppBackground(choice)
+    }
+}
+
+@Composable
+private fun BackgroundSheet(current: String, done: (String?) -> Unit) {
+    val dark = LocalDark.current
+    SheetPanel {
+        SheetTitle("App background")
+        androidx.compose.foundation.layout.Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            @Composable
+            fun tile(value: String, name: String, swatch: @Composable () -> Unit) {
+                val on = current == value || (value == "pick-color" && current.startsWith("color:")) ||
+                    (value == "pick-asset" && current.startsWith("asset:"))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { done(value) }) {
+                    Box(
+                        Modifier.size(92.dp, 120.dp)
+                            .border(2.5.dp, if (on) Ink.accent else Color.Transparent, RoundedCornerShape(18.dp))
+                            .padding(3.dp).clip(RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) { swatch() }
+                    Spacer(Modifier.height(6.dp))
+                    Text(name, fontSize = 12.sp, color = Ink.onGlass)
+                }
+            }
+            tile("default", "Default glow") { AppBackdrop(Modifier.fillMaxSize(), choice = "default") }
+            for (p in backgroundPresets) {
+                tile("grad:${p.id}", p.name) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(p.colors(dark))))
+                }
+            }
+            tile("pick-color", "Plain colour") {
+                Box(Modifier.fillMaxSize().background(Ink.onGlass.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Palette, null, tint = Ink.onGlass)
+                }
+            }
+            tile("pick-asset", "Photo or video") {
+                Box(Modifier.fillMaxSize().background(Ink.onGlass.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Ink.onGlass)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** A hue, colour and brightness picker in a sheet. Null when closed. */
+suspend fun pickColor(overlays: Overlays, initial: Color, title: String): Color? =
+    overlays.sheet<Color> { done -> ColorSheet(initial, title, done) }
+
+@Composable
+private fun ColorSheet(initial: Color, title: String, done: (Color?) -> Unit) {
+    val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
+    var h by remember { mutableFloatStateOf(hsv[0]) }
+    var sat by remember { mutableFloatStateOf(hsv[1].coerceAtLeast(0.2f)) }
+    var v by remember { mutableFloatStateOf(hsv[2].coerceAtLeast(0.3f)) }
+    val color = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)))
+    val hues = remember { (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) } }
+    SheetPanel {
+        SheetTitle(title)
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(18.dp)).background(color))
+            Spacer(Modifier.height(14.dp))
+            ColorTrack("Colour", h / 360f, Brush.horizontalGradient(hues)) { h = it * 360f }
+            ColorTrack("Strength", sat, Brush.horizontalGradient(listOf(
+                Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 0f, v))),
+                Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 1f, v))),
+            ))) { sat = it }
+            ColorTrack("Brightness", v, Brush.horizontalGradient(listOf(Color.Black, Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, 1f)))))) { v = it }
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { done(null) }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = { done(color) }) { Text("Use") }
+            }
+        }
+    }
+}
+
+/** A gradient bar with a round knob. [value] runs 0 to 1. */
+@Composable
+private fun ColorTrack(label: String, value: Float, brush: Brush, onChange: (Float) -> Unit) {
+    Text(label, color = Ink.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+    Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(brush))
+        Slider(
+            value = value, onValueChange = onChange, valueRange = 0f..1f,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = Color.White, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+// Grid --------------------------------------------------------------------------------------------
+
+@Composable
+private fun GridItems() {
+    val s = app.settings
+    val overlays = LocalOverlays.current
+    val scope = rememberCoroutineScope()
+    val orderAnchor = rememberAnchor()
+    GridStylePicker()
+    SwitchRow(Icons.Rounded.Dashboard, "Masonry grid", "Keep each photo's shape instead of squares", s.masonry, s::setMasonry)
+    SliderRow(Icons.Rounded.GridOn, "Photos per row: ${s.columns}", s.columns.toFloat(), 1f..8f, 6) { s.setColumns(it.roundToInt()) }
+    SettingRow(
+        Icons.Rounded.SwapVert, "Order",
+        "Albums: ${albumSortLabels[s.albumSort]} · Items: ${itemSortLabels[s.itemSort]}",
+        onClick = { overlays.menu(orderAnchor.rect, albumSortEntries(s) + MenuEntry.Divider + itemSortEntries(s)) },
+        modifier = Modifier.anchor(orderAnchor),
+        trailing = { Chevron() },
+    )
+    SettingRow(
+        Icons.Rounded.VisibilityOff, "Hidden albums",
+        if (s.listHiddenAlbums.isEmpty()) "None. Long-press an album to hide it" else "${s.listHiddenAlbums.size} hidden from the list",
+        onClick = { scope.launch { overlays.sheet<Unit> { HiddenAlbumsSheet() } } },
+        trailing = { Chevron() },
+    )
+}
+
+@Composable
+private fun HiddenAlbumsSheet() {
+    val s = app.settings
+    val lib = app.repo.library.value
+    SheetPanel {
+        SheetTitle("Hidden albums", "Hidden from the Albums tab, not locked")
+        val ids = s.listHiddenAlbums.toList()
+        if (ids.isEmpty()) {
+            Text("Nothing hidden", color = Ink.muted, modifier = Modifier.padding(20.dp))
+        }
+        for (id in ids) {
+            val custom = id.startsWith("custom:")
+            val name = if (custom) s.customAlbum(id.removePrefix("custom:"))?.name ?: "Album"
+            else lib.foldersById[id]?.name ?: "Folder"
+            SheetRow(
+                if (custom) Icons.Rounded.PhotoAlbum else Icons.Rounded.Folder, name,
+                trailing = {
+                    TextButton(onClick = { s.setListHidden(id, false) }) {
+                        Icon(Icons.Rounded.Visibility, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Show")
+                    }
+                },
+            ) {}
+        }
+    }
+}
+
+/** Two picture choices for how grids look. */
+@Composable
+private fun GridStylePicker() {
+    val s = app.settings
+    androidx.compose.foundation.layout.Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        for ((value, label, hint) in listOf(
+            Triple("glass", "Rounded", "Soft corners, small gaps"),
+            Triple("flat", "Edge to edge", "Photo and video grids with no gaps or borders"),
+        )) {
+            val on = s.gridStyle == value
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                    .background(if (on) Ink.accent.copy(alpha = 0.14f) else Color.Transparent)
+                    .border(if (on) 2.dp else 1.dp, if (on) Ink.accent else Ink.muted.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+                    .clickable { s.setGridStyle(value) }.padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                GridPreview(flat = value == "flat", Modifier.fillMaxWidth().aspectRatio(1f))
+                Spacer(Modifier.height(8.dp))
+                Text(label, color = Ink.onGlass, fontWeight = FontWeight.Bold)
+                Text(hint, color = Ink.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridPreview(flat: Boolean, modifier: Modifier) {
+    val a = Ink.accent
+    val t = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
+    Canvas(modifier.clip(RoundedCornerShape(if (flat) 4.dp else 10.dp))) {
+        val gap = if (flat) 0f else 4.dp.toPx()
+        val side = (size.width - gap * 2) / 3
+        for (i in 0 until 9) {
+            val c = lerp(a, t, (i % 4) / 3f).copy(alpha = 0.35f + (i % 3) * 0.2f)
+            drawRoundRect(
+                c, Offset((i % 3) * (side + gap), (i / 3) * (side + gap)), Size(side, side),
+                CornerRadius(if (flat) 0f else 6.dp.toPx()),
+            )
+        }
+    }
+}
+
+// Videos, slideshow -------------------------------------------------------------------------------
+
+@Composable
+private fun VideoItems() {
+    val s = app.settings
+    SwitchRow(Icons.Rounded.SwipeVertical, "Swipe up or down to close", "Same as photos. Replaces the brightness and volume swipes",
+        s.videoSwipeCloses, s::setVideoSwipeCloses)
+    SwitchRow(Icons.Rounded.Swipe, "Swipe sideways for next or previous", "Off: a sideways swipe moves through the video",
+        s.videoSwipePages, s::setVideoSwipePages)
+}
+
+@Composable
+private fun SlideshowItems() {
+    val s = app.settings
+    val overlays = LocalOverlays.current
+    val scope = rememberCoroutineScope()
+    SliderRow(Icons.Rounded.Timer, "Each photo: ${s.slideSeconds.roundToInt()} s", s.slideSeconds.toFloat(), 2f..12f, 9) {
+        s.setSlideSeconds(it.roundToInt().toDouble())
+    }
+    SwitchRow(Icons.Rounded.ZoomOutMap, "Slow zoom", "Photos drift and zoom a little while shown", s.kenBurns, s::setKenBurns)
+    SettingRow(
+        Icons.Rounded.LibraryMusic, "Music", s.musicTitle ?: "None",
+        onClick = { scope.launch { pickMusic(overlays) } },
+        trailing = {
+            if (s.musicId != null) GlassIconButton(Icons.Rounded.Close, "Remove music", { s.setMusic(null, null) }, size = 36.dp)
+        },
+    )
+}
+
+private suspend fun pickMusic(overlays: Overlays) {
+    val s = app.settings
+    val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    if (!ActivityBridge.requestPermission(perm)) {
+        overlays.toast("Allow music access to pick a song")
+        return
+    }
+    val songs = app.repo.audio()
+    val picked = overlays.sheet<Pair<Long, String>> { done ->
+        SheetPanel {
+            SheetTitle("Slideshow music")
+            if (songs.isEmpty()) Text("No music found on this phone", color = Ink.muted, modifier = Modifier.padding(24.dp))
+            for (song in songs) SheetRow(Icons.Rounded.MusicNote, song.second) { done(song) }
+        }
+    } ?: return
+    s.setMusic(picked.first.toString(), picked.second)
+}
+
+// Backup, privacy, about --------------------------------------------------------------------------
+
+@Composable
+private fun BackupItems() {
+    val overlays = LocalOverlays.current
+    val scope = rememberCoroutineScope()
+    SettingRow(Icons.Rounded.CloudUpload, "Back up", "Save albums, collages and settings to a file", onClick = {
+        scope.launch {
+            try {
+                if (app.backup.export(app.repo.library.value)) overlays.toast("Backup saved")
+            } catch (e: Exception) {
+                overlays.toast("Could not save the backup")
+            }
+        }
+    })
+    SettingRow(Icons.Rounded.SettingsBackupRestore, "Restore", "Load a zrGallery backup file", onClick = {
+        scope.launch {
+            val ok = overlays.confirm(
+                "Restore from backup?",
+                "Your albums, collages, backgrounds, favourites, vault list and settings will be replaced by the ones " +
+                    "in the file. Photos and videos are not touched.",
+                action = "Pick file", danger = false,
+            )
+            if (!ok) return@launch
+            try {
+                val report = app.backup.restore(app.repo.library.value) ?: return@launch
+                overlays.toast(
+                    if (report.missing == 0) "Restored. All ${report.items} items found."
+                    else "Restored. ${report.missing} of ${report.items} items are not on this phone.",
+                )
+            } catch (e: NotABackupException) {
+                overlays.toast(e.message ?: "This file is not a zrGallery backup.")
+            } catch (e: Exception) {
+                overlays.toast("Could not restore that file")
+            }
+        }
+    })
+}
+
+@Composable
+private fun PrivacyItems() {
+    val s = app.settings
+    val nav = LocalNav.current
+    val overlays = LocalOverlays.current
+    val scope = rememberCoroutineScope()
+    SettingRow(
+        Icons.Rounded.Lock, "Hidden vault", "${s.hiddenAlbums.size} folders, ${s.hiddenAssets.size} items",
+        onClick = { scope.launch { openVault(nav, overlays) } }, trailing = { Chevron() },
+    )
+    SwitchRow(Icons.Rounded.LockOpen, "Lock button on the Albums page", "A quick way into the vault, next to the title",
+        s.showVaultButton, s::setShowVaultButton)
+}
+
+@Composable
+private fun AboutItems() {
+    SettingRow(Icons.Rounded.PhotoLibrary, "zrGallery", "Version $version")
+    if (BuildConfig.BUILD_NUMBER > 0) {
+        SettingRow(Icons.Rounded.BuildCircle, "Build", "GitHub Actions run #${BuildConfig.BUILD_NUMBER} · ${BuildConfig.GIT_SHA}")
+    }
+    SettingRow(Icons.Rounded.Shield, "Your photos stay on your phone", "Nothing is uploaded anywhere")
+}
