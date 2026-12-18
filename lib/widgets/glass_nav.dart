@@ -43,7 +43,7 @@ class GlassNav extends StatelessWidget {
     ];
     return Glass(
       radius: 34,
-      blur: 26,
+      blur: 18,
       strong: true,
       padding: const EdgeInsets.all(6),
       child: vertical

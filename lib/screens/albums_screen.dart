@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_theme.dart';
@@ -7,8 +8,11 @@ import '../data/media_repository.dart';
 import '../widgets/album_card.dart';
 import '../widgets/edge_scroll.dart';
 import '../widgets/glass.dart';
+import '../widgets/glass_menu.dart';
+import '../widgets/pinch_columns.dart';
 import '../widgets/sheets.dart';
 import '../widgets/shimmer.dart';
+import '../widgets/sort_menu.dart';
 import 'album_screen.dart';
 import 'home_shell.dart';
 import 'vault_screen.dart';
@@ -27,6 +31,64 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
   List<AlbumSource>? _folders;
   String? _selectedId;
   double? _dragWidth;
+
+  /// Item count and newest date per album, for sorting by them.
+  final Map<String, (int, DateTime?)> _stats = {};
+  bool _statsLoading = false;
+
+  /// Holding an empty spot fades the albums out to show the background.
+  bool _peek = false;
+
+  void _setPeek(bool value) {
+    if (_peek == value) return;
+    if (value) HapticFeedback.mediumImpact();
+    setState(() => _peek = value);
+  }
+
+  Widget _holdToPeek(Widget child) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onLongPressStart: (_) => _setPeek(true),
+    onLongPressEnd: (_) => _setPeek(false),
+    onLongPressCancel: () => _setPeek(false),
+    child: child,
+  );
+
+  Future<void> _loadStats(List<AlbumSource> albums) async {
+    if (_statsLoading) return;
+    _statsLoading = true;
+    for (final a in albums) {
+      if (_stats.containsKey(a.id)) continue;
+      try {
+        _stats[a.id] = await a.stats();
+      } catch (_) {
+        _stats[a.id] = (0, null);
+      }
+    }
+    _statsLoading = false;
+    if (mounted) setState(() {});
+  }
+
+  /// The albums in the order picked in the sort menu. Pinned albums stay
+  /// first whatever the order.
+  List<AlbumSource> _ordered(List<AlbumSource> list, AppSettings settings) {
+    final sort = settings.albumSort;
+    if (sort == 'custom') return list;
+    if (sort != 'name' && list.any((a) => !_stats.containsKey(a.id))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadStats(list));
+    }
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    int compare(AlbumSource a, AlbumSource b) => switch (sort) {
+      'name' => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      'count' => (_stats[b.id]?.$1 ?? -1).compareTo(_stats[a.id]?.$1 ?? -1),
+      _ => (_stats[b.id]?.$2 ?? epoch).compareTo(_stats[a.id]?.$2 ?? epoch),
+    };
+    return List.of(list)..sort((a, b) {
+      final pa = settings.isPinned(a.id);
+      final pb = settings.isPinned(b.id);
+      if (pa != pb) return pa ? -1 : 1;
+      return compare(a, b);
+    });
+  }
 
   // Dragging a card near the top or bottom edge scrolls the list; holding
   // it on the "Top" zone jumps straight to the top.
@@ -56,6 +118,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
   Future<void> _load() async {
     final folders = await MediaRepository.instance.folders();
     if (!mounted) return;
+    _stats.clear();
     setState(() => _folders = folders.map(AlbumSource.folder).toList());
   }
 
@@ -163,16 +226,23 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
         .where(visible)
         .toList();
     // "My albums": albums made here plus folders the user moved there.
-    final mine = settings.sortByOrder(
-      [...custom, ...allFolders.where((f) => settings.isInMyAlbums(f.id))],
-      (a) => a.id,
-      mine: true,
+    final mine = _ordered(
+      settings.sortByOrder(
+        [...custom, ...allFolders.where((f) => settings.isInMyAlbums(f.id))],
+        (a) => a.id,
+        mine: true,
+      ),
+      settings,
     );
-    final folders = settings.sortByOrder(
-      allFolders.where((f) => !settings.isInMyAlbums(f.id)).toList(),
-      (a) => a.id,
-      mine: false,
+    final folders = _ordered(
+      settings.sortByOrder(
+        allFolders.where((f) => !settings.isInMyAlbums(f.id)).toList(),
+        (a) => a.id,
+        mine: false,
+      ),
+      settings,
     );
+    final byHand = settings.albumSort == 'custom';
     final all = [...mine, ...folders];
     final wide = context.isWide;
     AlbumSource? selected;
@@ -181,22 +251,24 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
     }
 
     Widget section(String text, {Widget? trailing}) => SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 6, 16, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                  color: context.onGlass,
+      child: _holdToPeek(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 6, 16, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    color: context.onGlass,
+                  ),
                 ),
               ),
-            ),
-            ?trailing,
-          ],
+              ?trailing,
+            ],
+          ),
         ),
       ),
     );
@@ -231,12 +303,17 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
       onDragMoved: (g) =>
           _edge.move(g, topInset: MediaQuery.paddingOf(context).top),
       onDragEnded: _edge.stop,
-      onHover: (from) => settings.moveInSection(
-        [for (final x in inMine ? mine : folders) x.id],
-        from.id,
-        a.id,
-        mine: inMine,
-      ),
+      // Dragging only rearranges in "My order"; in a sorted list the card
+      // just lifts and drops back.
+      onHover: (from) {
+        if (!byHand) return;
+        settings.moveInSection(
+          [for (final x in inMine ? mine : folders) x.id],
+          from.id,
+          a.id,
+          mine: inMine,
+        );
+      },
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -278,36 +355,51 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
 
     final list = LayoutBuilder(
       builder: (context, box) {
-        final columns = albumColumns(box.maxWidth, flat: flat);
-        return CustomScrollView(
-          key: _edge.viewKey,
-          controller: _scroll,
-          slivers: [
-            SliverToBoxAdapter(
-              child: PageTitle(
-                title: 'zrGallery',
-                subtitle: _folders == null
-                    ? 'Loading…'
-                    : '${mine.length} albums · ${folders.length} folders',
-                actions: [
-                  GlassIconButton(
-                    icon: context.isDark
-                        ? Icons.light_mode_rounded
-                        : Icons.dark_mode_rounded,
-                    tooltip: 'Switch light / dark',
-                    onPressed: () => settings.setThemeMode(
-                      context.isDark ? ThemeMode.light : ThemeMode.dark,
-                    ),
-                  ),
-                  if (settings.showVaultButton)
-                    GlassIconButton(
-                      icon: Icons.lock_rounded,
-                      tooltip: 'Vault',
-                      onPressed: () => VaultScreen.open(context),
-                    ),
+        final columns = albumColumns(
+          box.maxWidth,
+          flat: flat,
+          preferred: settings.albumColumns,
+        );
+        final title = _holdToPeek(
+          PageTitle(
+            title: 'zrGallery',
+            subtitle: _folders == null
+                ? 'Loading…'
+                : '${mine.length} albums · ${folders.length} folders',
+            actions: [
+              GlassMenuButton(
+                icon: Icons.sort_rounded,
+                tooltip: 'Sort',
+                entries: () => [
+                  ...albumSortEntries(settings),
+                  const GlassMenuDivider(),
+                  ...itemSortEntries(settings),
                 ],
               ),
-            ),
+              GlassIconButton(
+                icon: context.isDark
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+                tooltip: 'Switch light / dark',
+                onPressed: () => settings.setThemeMode(
+                  context.isDark ? ThemeMode.light : ThemeMode.dark,
+                ),
+              ),
+              if (settings.showVaultButton)
+                GlassIconButton(
+                  icon: Icons.lock_rounded,
+                  tooltip: 'Vault',
+                  onPressed: () => VaultScreen.open(context),
+                ),
+            ],
+          ),
+        );
+        Widget scroll(bool pinching) => CustomScrollView(
+          key: _edge.viewKey,
+          controller: _scroll,
+          physics: pinching ? const NeverScrollableScrollPhysics() : null,
+          slivers: [
+            SliverToBoxAdapter(child: title),
             section(
               'My albums',
               trailing: GlassIconButton(
@@ -331,16 +423,32 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
                 [for (var i = 0; i < columns * 2; i++) const _LoadingCard()],
                 columns,
                 box.maxWidth,
-                bottom: navClearance(context),
+                bottom: 0,
               )
             else
               grid(
                 [for (final a in folders) card(a, inMine: false)],
                 columns,
                 box.maxWidth,
-                bottom: navClearance(context),
+                bottom: 0,
               ),
+            // Under the last row: hold here to peek too.
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _holdToPeek(SizedBox(height: navClearance(context))),
+            ),
           ],
+        );
+        return PinchColumns(
+          columns: columns,
+          max: maxAlbumColumns(box.maxWidth, flat: flat),
+          onColumns: settings.setAlbumColumns,
+          builder: (context, pinching) => AnimatedOpacity(
+            opacity: _peek ? 0 : 1,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: scroll(pinching),
+          ),
         );
       },
     );
@@ -586,27 +694,23 @@ class _NewAlbumCard extends StatelessWidget {
       return GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: ColoredBox(
-                color: placeholderColor(context),
-                child: Icon(Icons.add_rounded, size: 36, color: context.accent),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
-              child: Text(
+        child: ColoredBox(
+          color: placeholderColor(context),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_rounded, size: 34, color: context.accent),
+              const SizedBox(height: 4),
+              Text(
                 'New album',
                 style: TextStyle(
                   color: context.onGlass,
                   fontWeight: FontWeight.w600,
+                  fontSize: 13,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -644,9 +748,6 @@ class _LoadingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppScope.of(context).flatGrid
-      ? const Align(
-          alignment: Alignment.topCenter,
-          child: AspectRatio(aspectRatio: 1, child: Shimmer(radius: 0)),
-        )
+      ? const Shimmer(radius: 0)
       : const Shimmer(radius: 26);
 }

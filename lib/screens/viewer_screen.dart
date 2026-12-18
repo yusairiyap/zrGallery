@@ -10,6 +10,7 @@ import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../widgets/file_actions.dart';
 import '../widgets/glass.dart';
+import '../widgets/glass_menu.dart';
 import '../widgets/media.dart';
 import '../widgets/sheets.dart';
 import '../widgets/video_page.dart';
@@ -350,85 +351,53 @@ class _ViewerScreenState extends State<ViewerScreen>
   }
 
   Widget _menu(AppSettings settings, AssetEntity asset) {
-    return PopupMenuButton<String>(
-      onSelected: (value) {
-        switch (value) {
-          case 'bg':
-            settings.setBackground(widget.albumId!, asset.id);
-            showGlassToast(context, 'Set as album background');
-          case 'album':
-            _addToAlbum(settings);
-          case 'collage':
-            CollageScreen.open(context, ids: [asset.id]);
-          case 'hide':
-            _hideCurrent(settings);
-          case 'move':
-          case 'copy':
-            _fileAction(move: value == 'move');
-          case 'delete':
-            _deleteCurrent();
-        }
-      },
-      itemBuilder: (_) => [
+    return GlassMenuButton(
+      icon: Icons.more_vert_rounded,
+      entries: () => [
         if (widget.albumId != null)
-          const PopupMenuItem(
-            value: 'bg',
-            child: ListTile(
-              leading: Icon(Icons.wallpaper_rounded),
-              title: Text('Use as album background'),
-            ),
+          GlassMenuItem(
+            icon: Icons.wallpaper_rounded,
+            label: 'Use as album background',
+            onTap: () {
+              settings.setBackground(widget.albumId!, asset.id);
+              showGlassToast(context, 'Set as album background');
+            },
           ),
         if (!widget.vaultMode)
-          const PopupMenuItem(
-            value: 'album',
-            child: ListTile(
-              leading: Icon(Icons.photo_album_rounded),
-              title: Text('Add to album'),
-            ),
+          GlassMenuItem(
+            icon: Icons.photo_album_rounded,
+            label: 'Add to album',
+            onTap: () => _addToAlbum(settings),
           ),
-        const PopupMenuItem(
-          value: 'collage',
-          child: ListTile(
-            leading: Icon(Icons.dashboard_customize_rounded),
-            title: Text('Start a collage'),
-          ),
+        GlassMenuItem(
+          icon: Icons.dashboard_customize_rounded,
+          label: 'Start a collage',
+          onTap: () => CollageScreen.open(context, ids: [asset.id]),
         ),
-        const PopupMenuItem(
-          value: 'move',
-          child: ListTile(
-            leading: Icon(Icons.drive_file_move_outline),
-            title: Text('Move file to folder'),
-          ),
+        const GlassMenuDivider(),
+        GlassMenuItem(
+          icon: Icons.drive_file_move_outline,
+          label: 'Move to folder',
+          onTap: () => _fileAction(move: true),
         ),
-        const PopupMenuItem(
-          value: 'copy',
-          child: ListTile(
-            leading: Icon(Icons.file_copy_rounded),
-            title: Text('Copy file to folder'),
-          ),
+        GlassMenuItem(
+          icon: Icons.file_copy_rounded,
+          label: 'Copy to folder',
+          onTap: () => _fileAction(move: false),
         ),
-        const PopupMenuItem(
-          value: 'delete',
-          child: ListTile(
-            leading: Icon(Icons.delete_rounded),
-            title: Text('Delete'),
-          ),
+        GlassMenuItem(
+          icon: widget.vaultMode ? Icons.lock_open_rounded : Icons.lock_rounded,
+          label: widget.vaultMode ? 'Take out of vault' : 'Move to vault',
+          onTap: () => _hideCurrent(settings),
         ),
-        PopupMenuItem(
-          value: 'hide',
-          child: ListTile(
-            leading: Icon(
-              widget.vaultMode ? Icons.lock_open_rounded : Icons.lock_rounded,
-            ),
-            title: Text(
-              widget.vaultMode ? 'Take out of vault' : 'Move to vault',
-            ),
-          ),
+        const GlassMenuDivider(),
+        GlassMenuItem(
+          icon: Icons.delete_rounded,
+          label: 'Delete',
+          danger: true,
+          onTap: _deleteCurrent,
         ),
       ],
-      child: const IgnorePointer(
-        child: GlassIconButton(icon: Icons.more_vert_rounded, onPressed: null),
-      ),
     );
   }
 }
@@ -499,105 +468,108 @@ class _TopBar extends StatelessWidget {
     // Smaller round buttons in a narrow window, so the title keeps room.
     final small = MediaQuery.sizeOf(context).width < 360;
     final buttonSize = small ? 38.0 : 44.0;
-    return Row(
-      children: [
-        GlassIconButton(
-          icon: Icons.arrow_back_rounded,
-          size: buttonSize,
-          onPressed: onBack,
-        ),
-        SizedBox(width: small ? 6 : 10),
-        Expanded(
-          child: Glass(
-            radius: 22,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                // Keep about 140 px for the title and 64 for the counter.
-                // In a very narrow window the counter goes too.
-                final showPosition = box.maxWidth >= 200;
-                var budget = box.maxWidth - 140 - (showPosition ? 64 : 0);
-                final shown = <Widget>[];
-                for (final (width, widget) in details) {
-                  if (width > budget) break;
-                  budget -= width;
-                  shown.add(widget);
-                }
-                return SizedBox(
-                  height: 44,
-                  child: Row(
-                    children: [
-                      Icon(
-                        isVideo
-                            ? Icons.play_circle_outline_rounded
-                            : Icons.image_outlined,
-                        size: 17,
-                        color: context.accent,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: FutureBuilder<String>(
-                          future: asset.titleAsync,
-                          initialData: asset.title,
-                          builder: (context, snap) => Text(
-                            (snap.data?.isNotEmpty ?? false)
-                                ? snap.data!
-                                : (isVideo ? 'Video' : 'Photo'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.onGlass,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
+    // One shared blur for the whole bar.
+    return GlassGroup(
+      child: Row(
+        children: [
+          GlassIconButton(
+            icon: Icons.arrow_back_rounded,
+            size: buttonSize,
+            onPressed: onBack,
+          ),
+          SizedBox(width: small ? 6 : 10),
+          Expanded(
+            child: Glass(
+              radius: 22,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Keep about 140 px for the title and 64 for the counter.
+                  // In a very narrow window the counter goes too.
+                  final showPosition = box.maxWidth >= 200;
+                  var budget = box.maxWidth - 140 - (showPosition ? 64 : 0);
+                  final shown = <Widget>[];
+                  for (final (width, widget) in details) {
+                    if (width > budget) break;
+                    budget -= width;
+                    shown.add(widget);
+                  }
+                  return SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        Icon(
+                          isVideo
+                              ? Icons.play_circle_outline_rounded
+                              : Icons.image_outlined,
+                          size: 17,
+                          color: context.accent,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: FutureBuilder<String>(
+                            future: asset.titleAsync,
+                            initialData: asset.title,
+                            builder: (context, snap) => Text(
+                              (snap.data?.isNotEmpty ?? false)
+                                  ? snap.data!
+                                  : (isVideo ? 'Video' : 'Photo'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.onGlass,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      ...shown,
-                      if (showPosition)
-                        Container(
-                          margin: const EdgeInsets.only(left: 12),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: context.accent.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            position,
-                            style: TextStyle(
-                              color: context.onGlass,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
+                        ...shown,
+                        if (showPosition)
+                          Container(
+                            margin: const EdgeInsets.only(left: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.accent.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              position,
+                              style: TextStyle(
+                                color: context.onGlass,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
-        ),
-        SizedBox(width: small ? 6 : 10),
-        Column(
-          children: [
-            GlassIconButton(
-              icon: favorite
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
-              active: favorite,
-              tooltip: 'Favorite',
-              size: buttonSize,
-              onPressed: onFavorite,
-            ),
-          ],
-        ),
-        SizedBox(width: small ? 4 : 8),
-        menu,
-      ],
+          SizedBox(width: small ? 6 : 10),
+          Column(
+            children: [
+              GlassIconButton(
+                icon: favorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                active: favorite,
+                tooltip: 'Favorite',
+                size: buttonSize,
+                onPressed: onFavorite,
+              ),
+            ],
+          ),
+          SizedBox(width: small ? 4 : 8),
+          menu,
+        ],
+      ),
     );
   }
 }
@@ -686,33 +658,53 @@ class _TimelineStripState extends State<_TimelineStrip> {
                     curve: Curves.easeOutCubic,
                     width: selected ? _current : _thumb,
                     margin: const EdgeInsets.only(right: _gap),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: selected ? context.accent : Colors.transparent,
-                        width: 2,
-                      ),
-                    ),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image(
-                            image: squareThumb(asset, size: 160),
-                            fit: BoxFit.cover,
-                            gaplessPlayback: true,
+                        // The picture shrinks a little inside an accent
+                        // ring when selected; the radii match the ring.
+                        AnimatedPadding(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          padding: EdgeInsets.all(selected ? 3.5 : 0),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              selected ? 8 : 10,
+                            ),
+                            child: Image(
+                              image: squareThumb(asset, size: 160),
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                            ),
+                          ),
+                        ),
+                        IgnorePointer(
+                          child: AnimatedOpacity(
+                            duration: const Duration(milliseconds: 220),
+                            opacity: selected ? 1 : 0,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(11.5),
+                                border: Border.all(
+                                  color: context.accent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         if (asset.type == AssetType.video)
                           const Align(
                             alignment: Alignment.bottomRight,
                             child: Padding(
-                              padding: EdgeInsets.all(2),
+                              padding: EdgeInsets.all(5),
                               child: Icon(
                                 Icons.play_arrow_rounded,
                                 size: 14,
                                 color: Colors.white,
+                                shadows: [
+                                  Shadow(blurRadius: 4, color: Colors.black54),
+                                ],
                               ),
                             ),
                           ),

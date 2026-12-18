@@ -11,6 +11,7 @@ import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/own_folders.dart';
 import 'glass.dart';
+import 'glass_menu.dart';
 import 'film_scrubber.dart';
 import 'media.dart';
 import 'view_rotation.dart';
@@ -74,6 +75,9 @@ class _VideoPageState extends State<VideoPage> with TickerProviderStateMixin {
   bool _zoomed = false;
   bool _loop = false;
   double _speed = 1;
+
+  /// Mute stays on while moving between videos, until switched off.
+  static bool _muted = false;
   bool _locked = false;
 
   // Gesture state.
@@ -123,6 +127,7 @@ class _VideoPageState extends State<VideoPage> with TickerProviderStateMixin {
       await c.dispose();
       return;
     }
+    if (_muted) await c.setVolume(0);
     c.addListener(_onTick);
     await c.setLooping(_loop);
     setState(() => _c = c);
@@ -433,6 +438,11 @@ class _VideoPageState extends State<VideoPage> with TickerProviderStateMixin {
               assetId: widget.asset.id,
               speed: _speed,
               loop: _loop,
+              muted: _muted,
+              onMute: () {
+                setState(() => _muted = !_muted);
+                c.setVolume(_muted ? 0 : 1);
+              },
               onPlay: _togglePlay,
               onSnap: _snap,
               snapping: _snapping,
@@ -460,6 +470,8 @@ class _Controls extends StatelessWidget {
     required this.assetId,
     required this.speed,
     required this.loop,
+    required this.muted,
+    required this.onMute,
     required this.onPlay,
     required this.onSnap,
     required this.snapping,
@@ -471,6 +483,8 @@ class _Controls extends StatelessWidget {
   final String assetId;
   final double speed;
   final bool loop;
+  final bool muted;
+  final VoidCallback onMute;
   final VoidCallback onPlay;
   final VoidCallback onSnap;
   final bool snapping;
@@ -496,7 +510,7 @@ class _Controls extends StatelessWidget {
           child: Glass(radius: 22, strong: true, child: SizedBox.expand()),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(6, 6, 2, 6),
+          padding: const EdgeInsets.fromLTRB(6, 4, 2, 4),
           child: ValueListenableBuilder<VideoPlayerValue>(
             valueListenable: controller,
             builder: (context, v, _) => Row(
@@ -521,6 +535,13 @@ class _Controls extends StatelessWidget {
                     style: timeStyle,
                   ),
                 const SizedBox(width: 2),
+                _RoundButton(
+                  icon: muted
+                      ? Icons.volume_off_rounded
+                      : Icons.volume_up_rounded,
+                  tooltip: muted ? 'Sound on' : 'Mute',
+                  onTap: onMute,
+                ),
                 snapping
                     ? const Padding(
                         padding: EdgeInsets.all(10),
@@ -535,59 +556,51 @@ class _Controls extends StatelessWidget {
                         tooltip: 'Save this frame as a photo',
                         onTap: onSnap,
                       ),
-                PopupMenuButton<String>(
-                  tooltip: 'More',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.more_vert_rounded,
-                    size: 20,
-                    color: context.onGlass,
+                Builder(
+                  builder: (button) => _RoundButton(
+                    icon: Icons.more_vert_rounded,
+                    tooltip: 'More',
+                    onTap: () => showGlassMenu(
+                      button,
+                      entries: [
+                        GlassMenuItem(
+                          icon: muted
+                              ? Icons.volume_up_rounded
+                              : Icons.volume_off_rounded,
+                          label: muted ? 'Sound on' : 'Mute',
+                          onTap: onMute,
+                        ),
+                        GlassMenuItem(
+                          icon: Icons.replay_10_rounded,
+                          label: 'Back 10 seconds',
+                          onTap: () => controller.seekTo(
+                            v.position - const Duration(seconds: 10),
+                          ),
+                        ),
+                        GlassMenuItem(
+                          icon: Icons.forward_10_rounded,
+                          label: 'Forward 10 seconds',
+                          onTap: () => controller.seekTo(
+                            v.position + const Duration(seconds: 10),
+                          ),
+                        ),
+                        GlassMenuItem(
+                          icon: Icons.repeat_rounded,
+                          label: 'Loop',
+                          checked: loop,
+                          onTap: onLoop,
+                        ),
+                        const GlassMenuDivider(),
+                        GlassMenuChoices(
+                          icon: Icons.speed_rounded,
+                          label: 'Speed',
+                          options: [for (final s in _speeds) '${s}x'],
+                          selected: _speeds.indexOf(speed).clamp(0, 99),
+                          onSelect: (i) => onSpeed(_speeds[i]),
+                        ),
+                      ],
+                    ),
                   ),
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'loop':
-                        onLoop();
-                      case 'back':
-                        controller.seekTo(
-                          v.position - const Duration(seconds: 10),
-                        );
-                      case 'fwd':
-                        controller.seekTo(
-                          v.position + const Duration(seconds: 10),
-                        );
-                      default:
-                        final s = double.tryParse(value);
-                        if (s != null) onSpeed(s);
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'back',
-                      child: ListTile(
-                        leading: Icon(Icons.replay_10_rounded),
-                        title: Text('Back 10 seconds'),
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'fwd',
-                      child: ListTile(
-                        leading: Icon(Icons.forward_10_rounded),
-                        title: Text('Forward 10 seconds'),
-                      ),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: 'loop',
-                      checked: loop,
-                      child: const Text('Loop'),
-                    ),
-                    const PopupMenuDivider(),
-                    for (final s in const [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 3.0])
-                      CheckedPopupMenuItem(
-                        value: '$s',
-                        checked: speed == s,
-                        child: Text('Speed ${s}x'),
-                      ),
-                  ],
                 ),
               ],
             ),
@@ -597,6 +610,8 @@ class _Controls extends StatelessWidget {
     );
   }
 }
+
+const _speeds = [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 3.0];
 
 class _RoundButton extends StatelessWidget {
   const _RoundButton({

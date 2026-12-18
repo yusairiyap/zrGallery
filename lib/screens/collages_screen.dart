@@ -7,6 +7,8 @@ import '../models/collage.dart';
 import '../widgets/album_card.dart';
 import '../widgets/collage_view.dart';
 import '../widgets/glass.dart';
+import '../widgets/glass_menu.dart';
+import '../widgets/sort_menu.dart';
 import '../widgets/sheets.dart';
 import 'collage_screen.dart';
 import 'home_shell.dart';
@@ -66,9 +68,17 @@ class _CollagesScreenState extends State<CollagesScreen> {
     if (_folder != null && !folders.any((f) => f.id == _folder)) {
       _folder = null;
     }
-    final presets = _folder == null
-        ? settings.collages
-        : settings.collages.where((c) => c.folderId == _folder).toList();
+    final presets =
+        (_folder == null
+              ? List.of(settings.collages)
+              : settings.collages.where((c) => c.folderId == _folder).toList())
+          ..sort(
+            (a, b) => switch (settings.collageSort) {
+              'oldest' => a.createdAt.compareTo(b.createdAt),
+              'name' => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              _ => b.createdAt.compareTo(a.createdAt),
+            },
+          );
     return LayoutBuilder(
       builder: (context, box) {
         final columns = cardColumns(box.maxWidth, cardWidth: 200);
@@ -81,6 +91,11 @@ class _CollagesScreenState extends State<CollagesScreen> {
                     ? 'Select items in any album, then tap Collage'
                     : '${presets.length} saved',
                 actions: [
+                  GlassMenuButton(
+                    icon: Icons.sort_rounded,
+                    tooltip: 'Sort',
+                    entries: () => collageSortEntries(settings),
+                  ),
                   GlassIconButton(
                     icon: Icons.add_rounded,
                     tooltip: 'New collage',

@@ -13,6 +13,7 @@ import '../data/own_folders.dart';
 import '../models/collage.dart';
 import '../models/collage_layouts.dart';
 import '../widgets/collage_view.dart';
+import '../widgets/expandable_bar.dart';
 import '../widgets/glass.dart';
 import '../widgets/media.dart';
 import 'asset_picker.dart';
@@ -764,7 +765,7 @@ class _CollageScreenState extends State<CollageScreen> {
               curve: Curves.easeOutCubic,
               left: 0,
               right: 0,
-              bottom: bars ? padding.bottom + 16 : -110,
+              bottom: bars ? padding.bottom + 16 : -260,
               child: AnimatedOpacity(
                 duration: fade,
                 opacity: bars ? 1 : 0,
@@ -773,55 +774,52 @@ class _CollageScreenState extends State<CollageScreen> {
                   child: Center(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
-                      // Shrinks the whole bar a little if it still can't fit.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Glass(
-                          radius: 32,
-                          strong: true,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 6,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _Tool(
-                                icon: Icons.add_photo_alternate_rounded,
-                                label: 'Add',
-                                onTap: _add,
-                              ),
-                              _Tool(
-                                icon: Icons.auto_awesome_mosaic_rounded,
-                                label: 'Layout',
-                                onTap: _openLayouts,
-                              ),
-                              _Tool(
-                                icon: Icons.shuffle_rounded,
-                                label: 'Shuffle',
-                                onTap: _shuffle,
-                              ),
-                              _Tool(
-                                icon: Icons.screen_rotation_alt_rounded,
-                                label: 'Rotate',
-                                onTap: _rotate,
-                              ),
-                              _Tool(
-                                icon: Icons.palette_rounded,
-                                label: 'Style',
-                                onTap: _openStyle,
-                              ),
-                              _Tool(
-                                icon: _editing
-                                    ? Icons.check_rounded
-                                    : Icons.edit_rounded,
-                                label: _editing ? 'Done' : 'Edit',
-                                active: _editing,
-                                onTap: () =>
-                                    setState(() => _editing = !_editing),
-                              ),
-                            ],
-                          ),
+                      // Tools that don't fit sit behind an arrow that grows
+                      // the panel upward.
+                      child: Glass(
+                        radius: 32,
+                        strong: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 6,
+                        ),
+                        child: ExpandableBar(
+                          itemWidth: 64,
+                          children: [
+                            _Tool(
+                              icon: Icons.add_photo_alternate_rounded,
+                              label: 'Add',
+                              onTap: _add,
+                            ),
+                            _Tool(
+                              icon: Icons.auto_awesome_mosaic_rounded,
+                              label: 'Layout',
+                              onTap: _openLayouts,
+                            ),
+                            _Tool(
+                              icon: Icons.shuffle_rounded,
+                              label: 'Shuffle',
+                              onTap: _shuffle,
+                            ),
+                            _Tool(
+                              icon: Icons.screen_rotation_alt_rounded,
+                              label: 'Rotate',
+                              onTap: _rotate,
+                            ),
+                            _Tool(
+                              icon: Icons.palette_rounded,
+                              label: 'Style',
+                              onTap: _openStyle,
+                            ),
+                            _Tool(
+                              icon: _editing
+                                  ? Icons.check_rounded
+                                  : Icons.edit_rounded,
+                              label: _editing ? 'Done' : 'Edit',
+                              active: _editing,
+                              onTap: () => setState(() => _editing = !_editing),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -906,18 +904,13 @@ class _Tool extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // In a narrow window the labels go and the buttons get tighter, so the
-    // whole bar still fits on one line.
-    final width = MediaQuery.sizeOf(context).width;
-    final showLabel = width >= 430;
-    final tool = InkWell(
+    // Tools that don't fit go behind the bar's arrow, so each keeps its
+    // label.
+    return InkWell(
       borderRadius: BorderRadius.circular(24),
       onTap: onTap,
       child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: width < 330 ? 7 : 10,
-          vertical: showLabel ? 6 : 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         decoration: BoxDecoration(
           color: active
               ? context.accent.withValues(alpha: 0.18)
@@ -928,21 +921,20 @@ class _Tool extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, color: context.accent),
-            if (showLabel) ...[
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: context.onGlass,
-                ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: context.onGlass,
               ),
-            ],
+            ),
           ],
         ),
       ),
     );
-    return showLabel ? tool : Tooltip(message: label, child: tool);
   }
 }

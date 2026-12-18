@@ -12,11 +12,15 @@ import '../core/platform.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
 import '../widgets/edge_scroll.dart';
+import '../widgets/expandable_bar.dart';
 import '../widgets/file_actions.dart';
 import '../widgets/glass.dart';
+import '../widgets/glass_menu.dart';
 import '../widgets/media.dart';
+import '../widgets/pinch_columns.dart';
 import '../widgets/sheets.dart';
 import '../widgets/shimmer.dart';
+import '../widgets/sort_menu.dart';
 import 'asset_picker.dart';
 import 'collage_screen.dart';
 import 'slideshow_screen.dart';
@@ -66,55 +70,15 @@ class _AlbumScreenState extends State<AlbumScreen> {
   /// Holding an empty spot fades the items out to show the background.
   bool _peek = false;
 
-  // Pinch on the grid to change how many columns it has.
-  final Map<int, Offset> _touches = {};
-  double? _pinchStart;
-  int _pinchBase = 3;
-  bool get _pinching => _pinchStart != null;
+  /// How many items the album has, known before they load, so the
+  /// placeholder shows about the right number of tiles.
+  int? _expected;
 
   void _setPeek(bool value) {
     if (_peek == value) return;
     if (value && (_selecting || _arranging)) return;
     if (value) HapticFeedback.mediumImpact();
     setState(() => _peek = value);
-  }
-
-  double _spread() {
-    final p = _touches.values.take(2).toList();
-    return (p[0] - p[1]).distance;
-  }
-
-  void _pointerDown(PointerDownEvent e) {
-    _touches[e.pointer] = e.position;
-    if (_touches.length == 2 && !_arranging) {
-      setState(() {
-        _pinchStart = math.max(_spread(), 1);
-        _pinchBase = AppScope.read(context).columns;
-      });
-    }
-  }
-
-  void _pointerMove(PointerMoveEvent e) {
-    if (!_touches.containsKey(e.pointer)) return;
-    _touches[e.pointer] = e.position;
-    final start = _pinchStart;
-    if (start == null || _touches.length < 2) return;
-    // Spreading the fingers makes tiles bigger (fewer columns), pinching
-    // in makes them smaller. One column step for every 35% of change.
-    final steps = (math.log(_spread() / start) / math.log(1.35)).round();
-    final target = (_pinchBase - steps).clamp(1, 8);
-    final settings = AppScope.read(context);
-    if (target != settings.columns) {
-      HapticFeedback.selectionClick();
-      settings.setColumns(target);
-    }
-  }
-
-  void _pointerUp(PointerEvent e) {
-    _touches.remove(e.pointer);
-    if (_touches.length < 2 && _pinchStart != null) {
-      setState(() => _pinchStart = null);
-    }
   }
 
   bool get _selecting => _selected.isNotEmpty;
@@ -125,6 +89,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
     super.initState();
     MediaRepository.instance.addListener(_load);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    widget.source.count().then((n) {
+      if (mounted) setState(() => _expected = n);
+    }, onError: (_) {});
   }
 
   @override
@@ -281,103 +248,71 @@ class _AlbumScreenState extends State<AlbumScreen> {
     if (done > 0 && mounted) setState(_selected.clear);
   }
 
-  void _openMenu() {
+  List<GlassMenuEntry> _menuEntries() {
     final settings = AppScope.read(context);
     final hasBg = settings.backgroundFor(widget.source.id) != null;
     final custom = _customId != null;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Glass(
-            strong: true,
-            radius: 28,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (custom) ...[
-                  ListTile(
-                    leading: const Icon(Icons.add_photo_alternate_rounded),
-                    title: const Text('Add items'),
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      _addItems();
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.swap_horiz_rounded),
-                    title: const Text('Arrange items'),
-                    subtitle: const Text('Hold and drag to a new spot'),
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      setState(() {
-                        _selected.clear();
-                        _arranging = true;
-                      });
-                    },
-                  ),
-                ],
-                ListTile(
-                  leading: const Icon(Icons.wallpaper_rounded),
-                  title: Text(
-                    custom ? 'Set album background' : 'Set folder background',
-                  ),
-                  subtitle: const Text('Any photo or video, it loops'),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    _pickBackground();
-                  },
-                ),
-                if (hasBg)
-                  ListTile(
-                    leading: const Icon(Icons.hide_image_outlined),
-                    title: const Text('Remove background'),
-                    onTap: () {
-                      settings.setBackground(widget.source.id, null);
-                      Navigator.pop(sheet);
-                    },
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.checklist_rounded),
-                  title: const Text('Select items'),
-                  subtitle: const Text('Or long-press any item'),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    final visible = _visible(settings);
-                    if (visible.isNotEmpty) {
-                      setState(() => _selected.add(visible.first.id));
-                    }
-                  },
-                ),
-                if (!widget.source.isSmart && !widget.vaultMode && !custom)
-                  ListTile(
-                    leading: const Icon(Icons.lock_outline_rounded),
-                    title: const Text('Move folder to vault'),
-                    onTap: () {
-                      settings.setAlbumHidden(widget.source.id, true);
-                      Navigator.pop(sheet);
-                      if (!widget.embedded) Navigator.maybePop(context);
-                    },
-                  ),
-                if (widget.vaultMode && !widget.source.isSmart)
-                  ListTile(
-                    leading: const Icon(Icons.lock_open_rounded),
-                    title: const Text('Take folder out of vault'),
-                    onTap: () {
-                      settings.setAlbumHidden(widget.source.id, false);
-                      Navigator.pop(sheet);
-                      Navigator.maybePop(context);
-                    },
-                  ),
-              ],
-            ),
-          ),
+    return [
+      if (custom) ...[
+        GlassMenuItem(
+          icon: Icons.add_photo_alternate_rounded,
+          label: 'Add items',
+          onTap: _addItems,
         ),
+        GlassMenuItem(
+          icon: Icons.swap_horiz_rounded,
+          label: 'Arrange items',
+          subtitle: 'Hold and drag to a new spot',
+          onTap: () => setState(() {
+            _selected.clear();
+            _arranging = true;
+          }),
+        ),
+      ],
+      GlassMenuItem(
+        icon: Icons.checklist_rounded,
+        label: 'Select items',
+        subtitle: 'Or long-press any item',
+        onTap: () {
+          final visible = _visible(settings);
+          if (visible.isNotEmpty) {
+            setState(() => _selected.add(visible.first.id));
+          }
+        },
       ),
-    );
+      GlassMenuItem(
+        icon: Icons.wallpaper_rounded,
+        label: custom ? 'Album background' : 'Folder background',
+        subtitle: 'Any photo or video, it loops',
+        onTap: _pickBackground,
+      ),
+      if (hasBg)
+        GlassMenuItem(
+          icon: Icons.hide_image_outlined,
+          label: 'Remove background',
+          onTap: () => settings.setBackground(widget.source.id, null),
+        ),
+      if (!widget.source.isSmart && !widget.vaultMode && !custom)
+        GlassMenuItem(
+          icon: Icons.lock_outline_rounded,
+          label: 'Move folder to vault',
+          onTap: () {
+            settings.setAlbumHidden(widget.source.id, true);
+            if (!widget.embedded) Navigator.maybePop(context);
+          },
+        ),
+      if (widget.vaultMode && !widget.source.isSmart)
+        GlassMenuItem(
+          icon: Icons.lock_open_rounded,
+          label: 'Take folder out of vault',
+          onTap: () {
+            settings.setAlbumHidden(widget.source.id, false);
+            Navigator.maybePop(context);
+          },
+        ),
+      // Albums made here keep the order the user arranged.
+      if (!custom) ...[const GlassMenuDivider(), ...itemSortEntries(settings)],
+    ];
   }
 
   void _openViewer(List<AssetEntity> items, int index) {
@@ -482,10 +417,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
           onLongPressCancel: () => _setPeek(false),
           child: child,
         );
-        final view = CustomScrollView(
+        // Before the items arrive: as many soft tiles as the album will
+        // have (up to a few rows), appearing in a gentle wave.
+        final skeleton = math.min(_expected ?? columns * 2, columns * 6);
+        Widget view(bool pinching) => CustomScrollView(
           key: _edge.viewKey,
           controller: _scroll,
-          physics: _pinching ? const NeverScrollableScrollPhysics() : null,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+          physics: pinching ? const NeverScrollableScrollPhysics() : null,
           slivers: [
             SliverToBoxAdapter(child: holdToPeek(SizedBox(height: top + 76))),
             SliverToBoxAdapter(
@@ -529,9 +468,13 @@ class _AlbumScreenState extends State<AlbumScreen> {
                         mainAxisSpacing: gap,
                         crossAxisSpacing: gap,
                       ),
-                      itemCount: columns * 6,
-                      itemBuilder: (context, i) =>
-                          Shimmer(radius: flat ? 0 : 12),
+                      itemCount: skeleton,
+                      itemBuilder: (context, i) => _SkeletonTile(
+                        delay: Duration(
+                          milliseconds: 40 * (i ~/ columns + i % columns),
+                        ),
+                        radius: flat ? 0 : 12,
+                      ),
                     )
                   : masonry
                   ? SliverMasonryGrid.count(
@@ -558,16 +501,16 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ),
           ],
         );
-        return Listener(
-          onPointerDown: _pointerDown,
-          onPointerMove: _pointerMove,
-          onPointerUp: _pointerUp,
-          onPointerCancel: _pointerUp,
-          child: AnimatedOpacity(
+        return PinchColumns(
+          columns: settings.columns,
+          max: 8,
+          enabled: !_arranging,
+          onColumns: settings.setColumns,
+          builder: (context, pinching) => AnimatedOpacity(
             opacity: _peek ? 0 : 1,
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
-            child: view,
+            child: view(pinching),
           ),
         );
       },
@@ -601,79 +544,79 @@ class _AlbumScreenState extends State<AlbumScreen> {
               child: AnimatedOpacity(
                 opacity: _peek ? 0 : 1,
                 duration: const Duration(milliseconds: 220),
-                child: Row(
-                  children: [
-                    if (_arranging)
-                      GlassIconButton(
-                        icon: Icons.check_rounded,
-                        tooltip: 'Done',
-                        active: true,
-                        onPressed: () => setState(() => _arranging = false),
-                      )
-                    else if (_selecting)
-                      GlassIconButton(
-                        icon: Icons.close_rounded,
-                        onPressed: () => setState(_selected.clear),
-                      )
-                    else if (!widget.embedded)
-                      GlassIconButton(
-                        icon: Icons.arrow_back_rounded,
-                        onPressed: () => Navigator.maybePop(context),
-                      ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: AnimatedOpacity(
-                        opacity: _selecting || _arranging ? 1 : 0,
-                        duration: const Duration(milliseconds: 200),
-                        child: Text(
-                          _arranging
-                              ? 'Hold and drag to arrange'
-                              : '${_selected.length} selected',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.onGlass,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 17,
+                child: GlassGroup(
+                  child: Row(
+                    children: [
+                      if (_arranging)
+                        GlassIconButton(
+                          icon: Icons.check_rounded,
+                          tooltip: 'Done',
+                          active: true,
+                          onPressed: () => setState(() => _arranging = false),
+                        )
+                      else if (_selecting)
+                        GlassIconButton(
+                          icon: Icons.close_rounded,
+                          onPressed: () => setState(_selected.clear),
+                        )
+                      else if (!widget.embedded)
+                        GlassIconButton(
+                          icon: Icons.arrow_back_rounded,
+                          onPressed: () => Navigator.maybePop(context),
+                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: AnimatedOpacity(
+                          opacity: _selecting || _arranging ? 1 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: Text(
+                            _arranging
+                                ? 'Hold and drag to arrange'
+                                : '${_selected.length} selected',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.onGlass,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 17,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    if (_arranging)
-                      const SizedBox.shrink()
-                    else if (_selecting)
-                      GlassIconButton(
-                        icon: Icons.select_all_rounded,
-                        tooltip: 'Select all',
-                        onPressed: () => setState(
-                          () => _selected.addAll(visible.map((a) => a.id)),
+                      if (_arranging)
+                        const SizedBox.shrink()
+                      else if (_selecting)
+                        GlassIconButton(
+                          icon: Icons.select_all_rounded,
+                          tooltip: 'Select all',
+                          onPressed: () => setState(
+                            () => _selected.addAll(visible.map((a) => a.id)),
+                          ),
+                        )
+                      else ...[
+                        GlassIconButton(
+                          icon: settings.masonry
+                              ? Icons.grid_view_rounded
+                              : Icons.dashboard_rounded,
+                          tooltip: settings.masonry
+                              ? 'Uniform grid'
+                              : 'Masonry grid',
+                          onPressed: () =>
+                              settings.setMasonry(!settings.masonry),
                         ),
-                      )
-                    else ...[
-                      GlassIconButton(
-                        icon: settings.masonry
-                            ? Icons.grid_view_rounded
-                            : Icons.dashboard_rounded,
-                        tooltip: settings.masonry
-                            ? 'Uniform grid'
-                            : 'Masonry grid',
-                        onPressed: () => settings.setMasonry(!settings.masonry),
-                      ),
-                      const SizedBox(width: 8),
-                      GlassIconButton(
-                        icon: Icons.slideshow_rounded,
-                        tooltip: 'Slideshow',
-                        onPressed: visible.isEmpty
-                            ? null
-                            : () => SlideshowScreen.open(context, visible),
-                      ),
-                      const SizedBox(width: 8),
-                      GlassIconButton(
-                        icon: Icons.more_horiz_rounded,
-                        onPressed: _openMenu,
-                      ),
+                        const SizedBox(width: 8),
+                        GlassIconButton(
+                          icon: Icons.slideshow_rounded,
+                          tooltip: 'Slideshow',
+                          onPressed: visible.isEmpty
+                              ? null
+                              : () => SlideshowScreen.open(context, visible),
+                        ),
+                        const SizedBox(width: 8),
+                        GlassMenuButton(entries: _menuEntries),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -694,126 +637,117 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       horizontal: 8,
                       vertical: 6,
                     ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
+                    child: ExpandableBar(
+                      children: [
+                        _ActionButton(
+                          icon: Icons.dashboard_customize_rounded,
+                          label: 'Collage',
+                          onTap: () {
+                            final ids = selectedItems.map((a) => a.id).toList();
+                            setState(_selected.clear);
+                            CollageScreen.open(context, ids: ids);
+                          },
+                        ),
+                        _ActionButton(
+                          icon: Icons.slideshow_rounded,
+                          label: 'Slideshow',
+                          onTap: () =>
+                              SlideshowScreen.open(context, selectedItems),
+                        ),
+                        _ActionButton(
+                          icon: Icons.favorite_rounded,
+                          label: 'Favorite',
+                          onTap: () {
+                            final ids = selectedItems.map((a) => a.id);
+                            final allFav = ids.every(settings.isFavorite);
+                            settings.setFavorites(ids, !allFav);
+                            setState(_selected.clear);
+                          },
+                        ),
+                        if (!widget.vaultMode)
                           _ActionButton(
-                            icon: Icons.dashboard_customize_rounded,
-                            label: 'Collage',
-                            onTap: () {
-                              final ids = selectedItems
-                                  .map((a) => a.id)
-                                  .toList();
-                              setState(_selected.clear);
-                              CollageScreen.open(context, ids: ids);
-                            },
+                            icon: Icons.photo_album_rounded,
+                            label: 'Album',
+                            onTap: () => _addSelectionToAlbum(selectedItems),
                           ),
+                        if (_customId != null) ...[
                           _ActionButton(
-                            icon: Icons.slideshow_rounded,
-                            label: 'Slideshow',
+                            icon: Icons.drive_file_move_rounded,
+                            label: 'Move',
                             onTap: () =>
-                                SlideshowScreen.open(context, selectedItems),
+                                _addSelectionToAlbum(selectedItems, move: true),
                           ),
                           _ActionButton(
-                            icon: Icons.favorite_rounded,
-                            label: 'Favorite',
+                            icon: Icons.remove_circle_outline_rounded,
+                            label: 'Remove',
                             onTap: () {
-                              final ids = selectedItems.map((a) => a.id);
-                              final allFav = ids.every(settings.isFavorite);
-                              settings.setFavorites(ids, !allFav);
-                              setState(_selected.clear);
-                            },
-                          ),
-                          if (!widget.vaultMode)
-                            _ActionButton(
-                              icon: Icons.photo_album_rounded,
-                              label: 'Album',
-                              onTap: () => _addSelectionToAlbum(selectedItems),
-                            ),
-                          if (_customId != null) ...[
-                            _ActionButton(
-                              icon: Icons.drive_file_move_rounded,
-                              label: 'Move',
-                              onTap: () => _addSelectionToAlbum(
-                                selectedItems,
-                                move: true,
-                              ),
-                            ),
-                            _ActionButton(
-                              icon: Icons.remove_circle_outline_rounded,
-                              label: 'Remove',
-                              onTap: () {
-                                settings.removeFromAlbum(
-                                  _customId!,
-                                  selectedItems.map((a) => a.id),
-                                );
-                                showGlassToast(
-                                  context,
-                                  'Removed from album. The files are untouched.',
-                                );
-                                setState(_selected.clear);
-                              },
-                            ),
-                          ],
-                          _ActionButton(
-                            icon: Icons.drive_file_move_outline,
-                            label: 'Move file',
-                            onTap: () => _fileAction(selectedItems, move: true),
-                          ),
-                          _ActionButton(
-                            icon: Icons.file_copy_rounded,
-                            label: 'Copy file',
-                            onTap: () =>
-                                _fileAction(selectedItems, move: false),
-                          ),
-                          _ActionButton(
-                            icon: Icons.delete_rounded,
-                            label: 'Delete',
-                            onTap: () async {
-                              final gone = await deleteFiles(
-                                context,
-                                selectedItems,
-                              );
-                              if (gone.isNotEmpty && mounted) {
-                                setState(_selected.clear);
-                              }
-                            },
-                          ),
-                          if (selectedItems.length == 1)
-                            _ActionButton(
-                              icon: Icons.wallpaper_rounded,
-                              label: 'Background',
-                              onTap: () {
-                                settings.setBackground(
-                                  widget.source.id,
-                                  selectedItems.first.id,
-                                );
-                                setState(_selected.clear);
-                              },
-                            ),
-                          _ActionButton(
-                            icon: widget.vaultMode
-                                ? Icons.lock_open_rounded
-                                : Icons.lock_rounded,
-                            label: widget.vaultMode ? 'Unhide' : 'Hide',
-                            onTap: () {
-                              settings.setAssetsHidden(
+                              settings.removeFromAlbum(
+                                _customId!,
                                 selectedItems.map((a) => a.id),
-                                !widget.vaultMode,
                               );
                               showGlassToast(
                                 context,
-                                widget.vaultMode
-                                    ? 'Moved out of the vault'
-                                    : 'Moved to the vault',
+                                'Removed from album. The files are untouched.',
                               );
                               setState(_selected.clear);
                             },
                           ),
                         ],
-                      ),
+                        _ActionButton(
+                          icon: Icons.drive_file_move_outline,
+                          label: 'Move file',
+                          onTap: () => _fileAction(selectedItems, move: true),
+                        ),
+                        _ActionButton(
+                          icon: Icons.file_copy_rounded,
+                          label: 'Copy file',
+                          onTap: () => _fileAction(selectedItems, move: false),
+                        ),
+                        _ActionButton(
+                          icon: Icons.delete_rounded,
+                          label: 'Delete',
+                          onTap: () async {
+                            final gone = await deleteFiles(
+                              context,
+                              selectedItems,
+                            );
+                            if (gone.isNotEmpty && mounted) {
+                              setState(_selected.clear);
+                            }
+                          },
+                        ),
+                        if (selectedItems.length == 1)
+                          _ActionButton(
+                            icon: Icons.wallpaper_rounded,
+                            label: 'Background',
+                            onTap: () {
+                              settings.setBackground(
+                                widget.source.id,
+                                selectedItems.first.id,
+                              );
+                              setState(_selected.clear);
+                            },
+                          ),
+                        _ActionButton(
+                          icon: widget.vaultMode
+                              ? Icons.lock_open_rounded
+                              : Icons.lock_rounded,
+                          label: widget.vaultMode ? 'Unhide' : 'Hide',
+                          onTap: () {
+                            settings.setAssetsHidden(
+                              selectedItems.map((a) => a.id),
+                              !widget.vaultMode,
+                            );
+                            showGlassToast(
+                              context,
+                              widget.vaultMode
+                                  ? 'Moved out of the vault'
+                                  : 'Moved to the vault',
+                            );
+                            setState(_selected.clear);
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -891,6 +825,31 @@ class _ArrangeTile extends StatelessWidget {
   }
 }
 
+/// A loading tile that fades in a moment after the one before it, so the
+/// placeholder grid arrives as a soft wave instead of all at once.
+class _SkeletonTile extends StatelessWidget {
+  const _SkeletonTile({required this.delay, required this.radius});
+
+  final Duration delay;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = delay + const Duration(milliseconds: 260);
+    final start = delay.inMilliseconds / total.inMilliseconds;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: total,
+      curve: Interval(start, 1, curve: Curves.easeOut),
+      builder: (context, t, child) => Transform.scale(
+        scale: 0.94 + 0.06 * t,
+        child: Opacity(opacity: t, child: child),
+      ),
+      child: Shimmer(radius: radius),
+    );
+  }
+}
+
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.icon,
@@ -915,6 +874,8 @@ class _ActionButton extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,

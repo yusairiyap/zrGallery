@@ -10,7 +10,9 @@ import '../data/media_repository.dart';
 import '../widgets/album_card.dart';
 import '../widgets/color_picker.dart';
 import '../widgets/glass.dart';
+import '../widgets/glass_menu.dart';
 import '../widgets/sheets.dart';
+import '../widgets/sort_menu.dart';
 import 'asset_picker.dart';
 import 'home_shell.dart';
 import 'vault_screen.dart';
@@ -183,7 +185,8 @@ class SettingsScreen extends StatelessWidget {
       icon: Icons.palette_rounded,
       color: const Color(0xFF8E7CFF),
       summary:
-          '${_themeLabel(s.themeMode)} · ${_backgroundLabel(s.appBackground)}',
+          '${_themeLabel(s.themeMode)} · ${_sizeLabels[s.uiSize]} · '
+          '${_backgroundLabel(s.appBackground)}',
       items: (context, s) => [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -209,6 +212,7 @@ class SettingsScreen extends StatelessWidget {
             onSelectionChanged: (v) => s.setThemeMode(v.first),
           ),
         ),
+        const _UiSizePicker(),
         const _AccentPicker(),
         ListTile(
           leading: const Icon(Icons.wallpaper_rounded),
@@ -259,6 +263,25 @@ class SettingsScreen extends StatelessWidget {
             max: 8,
             divisions: 7,
             onChanged: (v) => s.setColumns(v.round()),
+          ),
+        ),
+        Builder(
+          builder: (tile) => ListTile(
+            leading: const Icon(Icons.swap_vert_rounded),
+            title: const Text('Order'),
+            subtitle: Text(
+              'Albums: ${albumSortLabels[s.albumSort]} · '
+              'Items: ${itemSortLabels[s.itemSort]}',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => showGlassMenu(
+              tile,
+              entries: [
+                ...albumSortEntries(s),
+                const GlassMenuDivider(),
+                ...itemSortEntries(s),
+              ],
+            ),
           ),
         ),
         ListTile(
@@ -623,6 +646,160 @@ class _CategoryPage extends StatelessWidget {
   }
 }
 
+const _sizeLabels = {'small': 'Small', 'medium': 'Medium', 'large': 'Large'};
+
+/// Small, medium or large: three little phone pictures, each drawn at the
+/// size the app would be.
+class _UiSizePicker extends StatelessWidget {
+  const _UiSizePicker();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    Widget option(String id) {
+      final on = s.uiSize == id;
+      final k = switch (id) {
+        'small' => 0.82,
+        'large' => 1.2,
+        _ => 1.0,
+      };
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => s.setUiSize(id),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              color: on
+                  ? context.accent.withValues(alpha: 0.14)
+                  : Colors.transparent,
+              border: Border.all(
+                color: on
+                    ? context.accent
+                    : context.onGlassMuted.withValues(alpha: 0.3),
+                width: on ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 74,
+                  child: Center(
+                    child: FittedBox(child: _PhonePreview(k: k)),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _sizeLabels[id]!,
+                  style: TextStyle(
+                    color: on ? context.accent : context.onGlass,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              'App size',
+              style: TextStyle(
+                color: context.onGlass,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              option('small'),
+              const SizedBox(width: 10),
+              option('medium'),
+              const SizedBox(width: 10),
+              option('large'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A tiny phone with a title, a grid and a floating bar, drawn at size [k].
+class _PhonePreview extends StatelessWidget {
+  const _PhonePreview({required this.k});
+  final double k;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.accent;
+    final muted = context.onGlassMuted.withValues(alpha: 0.35);
+    final cell = 9.0 * k;
+    final cols = (32 / cell).floor().clamp(2, 5);
+    return Container(
+      width: 44,
+      height: 74,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: muted, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 18 * k,
+            height: 4 * k,
+            decoration: BoxDecoration(
+              color: context.onGlass.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          SizedBox(height: 3 * k),
+          Expanded(
+            child: ClipRect(
+              child: Wrap(
+                spacing: 1.5,
+                runSpacing: 1.5,
+                children: [
+                  for (var i = 0; i < cols * 3; i++)
+                    Container(
+                      width: (32 - (cols - 1) * 1.5) / cols,
+                      height: (32 - (cols - 1) * 1.5) / cols,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.25 + (i % 3) * 0.15),
+                        borderRadius: BorderRadius.circular(1.5),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Center(
+            child: Container(
+              width: 26 * k,
+              height: 6 * k,
+              decoration: BoxDecoration(
+                color: muted,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Two picture choices for how grids look.
 class _GridStylePicker extends StatelessWidget {
   const _GridStylePicker();
@@ -682,7 +859,11 @@ class _GridStylePicker extends StatelessWidget {
         children: [
           option('glass', 'Rounded', 'Soft corners, small gaps'),
           const SizedBox(width: 12),
-          option('flat', 'Edge to edge', 'No gaps or borders, like One UI'),
+          option(
+            'flat',
+            'Edge to edge',
+            'No gaps or borders, names on the covers',
+          ),
         ],
       ),
     );

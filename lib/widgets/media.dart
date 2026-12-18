@@ -161,8 +161,10 @@ class AssetTile extends StatelessWidget {
 /// Thumbnail size for a grid cell [cellWidth] logical pixels wide, rounded
 /// up to a few fixed steps so scrolling reuses cached pictures.
 int thumbSizeFor(double cellWidth, double pixelRatio) {
-  const steps = [128, 192, 256, 320, 448, 640];
-  final want = cellWidth * pixelRatio;
+  // A little under the cell's real pixels: thumbnails are soft photos, and
+  // smaller ones decode faster and keep more of them in memory.
+  const steps = [128, 176, 224, 288, 384, 512];
+  final want = cellWidth * pixelRatio * 0.85;
   for (final s in steps) {
     if (s >= want) return s;
   }
@@ -510,6 +512,7 @@ class _AssetFillState extends State<AssetFill> {
         return SoftImage(
           image: thumbProvider(asset, size: widget.size),
           radius: 0,
+          filterQuality: FilterQuality.medium,
         );
       },
     );

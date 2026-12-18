@@ -18,7 +18,7 @@ class FilmScrubber extends StatefulWidget {
     super.key,
     required this.controller,
     required this.assetId,
-    this.height = 34,
+    this.height = 40,
   });
 
   final VideoPlayerController controller;
@@ -259,7 +259,9 @@ class _Strip extends StatelessWidget {
           if (frames.isEmpty)
             ColoredBox(color: context.onGlass.withValues(alpha: 0.12))
           else
+            // Stretched so every frame fills the strip's full height.
             Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final f in frames)
                   Expanded(
@@ -331,34 +333,47 @@ class _Preview extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: w,
-              height: h,
+            // Shadow outside, then the picture clipped to the same corner
+            // as a thin light rim drawn on top, so the edges line up.
+            DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.black,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white, width: 2),
+                borderRadius: BorderRadius.circular(14),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    blurRadius: 16,
+                    color: Colors.black.withValues(alpha: 0.4),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
                   ),
                 ],
               ),
-              clipBehavior: Clip.antiAlias,
-              child: image == null
-                  ? const Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  : Image.memory(
-                      image!,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: w,
+                  height: h,
+                  color: Colors.black,
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.35),
+                      width: 1,
                     ),
+                  ),
+                  child: image == null
+                      ? const Center(
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : Image.memory(
+                          image!,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                        ),
+                ),
+              ),
             ),
             const SizedBox(height: 6),
             Container(

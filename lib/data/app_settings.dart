@@ -19,7 +19,7 @@ class AppSettings extends ChangeNotifier {
   bool masonry = false;
 
   /// 'glass' (rounded tiles with gaps) or 'flat' (edge to edge squares
-  /// with no gaps, borders or glass, like Samsung's One UI gallery).
+  /// with no gaps or borders).
   String gridStyle = 'glass';
   bool get flatGrid => gridStyle == 'flat';
 
@@ -27,6 +27,28 @@ class AppSettings extends ChangeNotifier {
   /// Off by default; the vault is always in Settings > Privacy.
   bool showVaultButton = false;
   int columns = 3;
+
+  /// Columns for album cards on the Albums and Smart tabs. 0 picks a
+  /// number from the screen width; pinching the list sets it.
+  int albumColumns = 0;
+
+  /// Item order inside albums: 'newest', 'oldest', 'edited' or 'name'.
+  String itemSort = 'newest';
+
+  /// Album order on the Albums tab: 'custom' (as dragged), 'name',
+  /// 'count' or 'newest' (newest item first).
+  String albumSort = 'custom';
+
+  /// Order of saved collages: 'newest', 'oldest' or 'name'.
+  String collageSort = 'newest';
+
+  /// Overall size of the interface: 'small', 'medium' or 'large'.
+  String uiSize = 'medium';
+  double get uiScale => switch (uiSize) {
+    'small' => 0.88,
+    'large' => 1.12,
+    _ => 1.0,
+  };
   double slideSeconds = 4;
   bool kenBurns = true;
   bool highRefresh = true;
@@ -102,6 +124,15 @@ class AppSettings extends ChangeNotifier {
     gridStyle = _prefs.getString('gridStyle') == 'flat' ? 'flat' : 'glass';
     showVaultButton = _prefs.getBool('showVaultButton') ?? false;
     columns = _prefs.getInt('columns') ?? 3;
+    albumColumns = (_prefs.getInt('albumColumns') ?? 0).clamp(0, 10);
+    itemSort = _pick(_prefs.getString('itemSort'), itemSorts, 'newest');
+    albumSort = _pick(_prefs.getString('albumSort'), albumSorts, 'custom');
+    collageSort = _pick(
+      _prefs.getString('collageSort'),
+      collageSorts,
+      'newest',
+    );
+    uiSize = _pick(_prefs.getString('uiSize'), uiSizes, 'medium');
     slideSeconds = _prefs.getDouble('slideSeconds') ?? 4;
     kenBurns = _prefs.getBool('kenBurns') ?? true;
     highRefresh = _prefs.getBool('highRefresh') ?? true;
@@ -181,6 +212,44 @@ class AppSettings extends ChangeNotifier {
   void setShowVaultButton(bool value) {
     showVaultButton = value;
     _prefs.setBool('showVaultButton', value);
+    _changed();
+  }
+
+  static const itemSorts = ['newest', 'oldest', 'edited', 'name'];
+  static const albumSorts = ['custom', 'name', 'count', 'newest'];
+  static const collageSorts = ['newest', 'oldest', 'name'];
+  static const uiSizes = ['small', 'medium', 'large'];
+
+  static String _pick(String? value, List<String> allowed, String fallback) =>
+      allowed.contains(value) ? value! : fallback;
+
+  void setAlbumColumns(int value) {
+    albumColumns = value.clamp(0, 10);
+    _prefs.setInt('albumColumns', albumColumns);
+    _changed();
+  }
+
+  void setItemSort(String value) {
+    itemSort = _pick(value, itemSorts, 'newest');
+    _prefs.setString('itemSort', itemSort);
+    _changed();
+  }
+
+  void setAlbumSort(String value) {
+    albumSort = _pick(value, albumSorts, 'custom');
+    _prefs.setString('albumSort', albumSort);
+    _changed();
+  }
+
+  void setCollageSort(String value) {
+    collageSort = _pick(value, collageSorts, 'newest');
+    _prefs.setString('collageSort', collageSort);
+    _changed();
+  }
+
+  void setUiSize(String value) {
+    uiSize = _pick(value, uiSizes, 'medium');
+    _prefs.setString('uiSize', uiSize);
     _changed();
   }
 
@@ -581,6 +650,11 @@ class AppSettings extends ChangeNotifier {
     'gridStyle',
     'showVaultButton',
     'columns',
+    'albumColumns',
+    'itemSort',
+    'albumSort',
+    'collageSort',
+    'uiSize',
     'slideSeconds',
     'kenBurns',
     'highRefresh',

@@ -89,53 +89,79 @@ class _ShimmerState extends State<Shimmer> {
 
 /// An image that shows a still, softly tinted tile until it has loaded,
 /// then fades in. Pictures already in memory show at once with no fade.
-class SoftImage extends StatelessWidget {
+///
+/// The fade is drawn by the image itself with a changing alpha, so it
+/// needs no extra layer. (An Opacity widget per tile used to cost an
+/// offscreen pass for every new tile while scrolling.)
+class SoftImage extends StatefulWidget {
   const SoftImage({
     super.key,
     required this.image,
     this.fit = BoxFit.cover,
     this.radius = 14,
+    this.filterQuality = FilterQuality.low,
   });
 
   final ImageProvider image;
   final BoxFit fit;
   final double radius;
+  final FilterQuality filterQuality;
+
+  @override
+  State<SoftImage> createState() => _SoftImageState();
+}
+
+class _SoftImageState extends State<SoftImage>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 170),
+  );
+  bool _shown = false;
+
+  @override
+  void didUpdateWidget(SoftImage old) {
+    super.didUpdateWidget(old);
+    // A new picture in the same tile (recycled while scrolling) starts
+    // hidden again; the old one stays until the new one is ready.
+    if (old.image != widget.image) _shown = false;
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  void _arrived(bool sync) {
+    if (_shown) return;
+    _shown = true;
+    if (sync || _fade.value >= 1) {
+      _fade.value = 1;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fade.forward();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Image(
-      image: image,
-      fit: fit,
-      gaplessPlayback: true,
-      filterQuality: FilterQuality.medium,
-      width: double.infinity,
-      height: double.infinity,
-      frameBuilder: (context, child, frame, sync) {
-        if (sync) return child;
-        // No animation while waiting: a grid flung fast only paints flat
-        // tiles, which keeps scrolling smooth.
-        if (frame == null) {
-          return ColoredBox(color: placeholderColor(context));
-        }
-        return TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          builder: (context, t, child) => t >= 1
-              ? child!
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ColoredBox(color: placeholderColor(context)),
-                    Opacity(opacity: t, child: child),
-                  ],
-                ),
-          child: child,
-        );
-      },
-      errorBuilder: (_, _, _) => ColoredBox(
-        color: placeholderColor(context),
-        child: Icon(
+    return ColoredBox(
+      color: placeholderColor(context),
+      child: Image(
+        image: widget.image,
+        fit: widget.fit,
+        gaplessPlayback: true,
+        filterQuality: widget.filterQuality,
+        opacity: _fade,
+        width: double.infinity,
+        height: double.infinity,
+        frameBuilder: (context, child, frame, sync) {
+          if (frame != null) _arrived(sync);
+          return child;
+        },
+        errorBuilder: (_, _, _) => Icon(
           Icons.broken_image_outlined,
           color: context.isDark ? Colors.white38 : Colors.black26,
         ),

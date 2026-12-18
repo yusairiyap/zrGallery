@@ -4,6 +4,7 @@ import 'package:photo_manager/photo_manager.dart';
 import '../core/app_theme.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
+import 'glass.dart';
 import 'media.dart';
 import 'shimmer.dart';
 
@@ -26,6 +27,11 @@ class AlbumCard extends StatefulWidget {
   @override
   State<AlbumCard> createState() => _AlbumCardState();
 }
+
+const _textShadow = [
+  Shadow(blurRadius: 6, color: Color(0xB3000000)),
+  Shadow(blurRadius: 2, color: Color(0x80000000)),
+];
 
 class _AlbumCardState extends State<AlbumCard> {
   late Future<(int, AssetEntity?)> _preview;
@@ -64,7 +70,10 @@ class _AlbumCardState extends State<AlbumCard> {
             );
           }
           if (first != null) {
-            return SoftImage(image: thumbProvider(first, size: 512));
+            return SoftImage(
+              image: thumbProvider(first, size: 384),
+              filterQuality: FilterQuality.medium,
+            );
           }
           if (snap.connectionState != ConnectionState.done) {
             return Shimmer(radius: radius);
@@ -105,50 +114,69 @@ class _AlbumCardState extends State<AlbumCard> {
           );
 
     if (settings.flatGrid) {
-      // One UI style: a square cover edge to edge, name and count below.
+      // Edge to edge: a square cover with no gaps, the name and count on
+      // the picture over a soft dark fade.
       return GestureDetector(
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
         behavior: HitTestBehavior.opaque,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  RepaintBoundary(child: _cover(context, background, 0)),
-                  if (widget.selected)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: context.accent, width: 3),
-                      ),
-                    ),
-                  if (wallpaperMark != null)
-                    Positioned(right: 8, top: 8, child: wallpaperMark),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
-              child: Text(
-                widget.source.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: context.onGlass,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
+            RepaintBoundary(child: _cover(context, background, 0)),
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 72,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0x99000000)],
+                  ),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 1, 10, 0),
-              child: _count(
-                TextStyle(color: context.onGlassMuted, fontSize: 12.5),
+            Positioned(
+              left: 9,
+              right: 9,
+              bottom: 7,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.source.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      shadows: _textShadow,
+                    ),
+                  ),
+                  _count(
+                    const TextStyle(
+                      color: Color(0xE6FFFFFF),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      shadows: _textShadow,
+                    ),
+                  ),
+                ],
               ),
             ),
+            if (widget.selected)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: context.accent, width: 3),
+                ),
+              ),
+            if (wallpaperMark != null)
+              Positioned(right: 8, top: 8, child: wallpaperMark),
           ],
         ),
       );
@@ -302,15 +330,17 @@ class PageTitle extends StatelessWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.bottomRight,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final a in actions)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: a,
-                          ),
-                      ],
+                    child: GlassGroup(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final a in actions)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: a,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

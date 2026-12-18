@@ -14,7 +14,7 @@ class Glass extends StatelessWidget {
     super.key,
     required this.child,
     this.radius = 24,
-    this.blur = 22,
+    this.blur = 16,
     this.padding = EdgeInsets.zero,
     this.strong = false,
     this.shape = BoxShape.rectangle,
@@ -75,28 +75,86 @@ class Glass extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     );
     final content = blurOn
-        ? BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        ? BackdropFilter.grouped(
+            filter: ui.ImageFilter.blur(
+              sigmaX: blur,
+              sigmaY: blur,
+              tileMode: TileMode.mirror,
+            ),
             child: panel,
           )
         : panel;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        shape: shape,
-        borderRadius: borderRadius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.35 : 0.08),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
+    // The shadow is drawn only outside the panel. A plain BoxShadow also
+    // sits under the see-through panel, where the blur picked it up and
+    // made panels look dim while content scrolled behind them.
+    return CustomPaint(
+      painter: _OuterShadow(
+        color: Colors.black.withValues(alpha: dark ? 0.32 : 0.08),
+        radius: shape == BoxShape.circle ? null : radius,
       ),
       child: shape == BoxShape.circle
           ? ClipOval(child: content)
           : ClipRRect(borderRadius: borderRadius!, child: content),
     );
   }
+}
+
+class _OuterShadow extends CustomPainter {
+  const _OuterShadow({required this.color, required this.radius});
+
+  final Color color;
+
+  /// Corner radius, or null for a circle.
+  final double? radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (color.a == 0) return;
+    final rect = Offset.zero & size;
+    final shape = radius == null
+        ? (Path()..addOval(rect))
+        : (Path()..addRRect(
+            RRect.fromRectAndRadius(rect, Radius.circular(radius!)),
+          ));
+    final outside = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rect.inflate(40))
+      ..addPath(shape, Offset.zero);
+    canvas
+      ..save()
+      ..clipPath(outside)
+      ..drawPath(
+        shape.shift(const Offset(0, 6)),
+        Paint()
+          ..color = color
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadow old) =>
+      old.color != color || old.radius != radius;
+}
+
+/// Lets the glass panels inside share one copy of what is behind them, so
+/// a row of glass buttons costs about as much as one. Use it around panels
+/// that sit side by side with nothing drawn between them.
+class GlassGroup extends StatefulWidget {
+  const GlassGroup({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<GlassGroup> createState() => _GlassGroupState();
+}
+
+class _GlassGroupState extends State<GlassGroup> {
+  final _key = BackdropKey();
+
+  @override
+  Widget build(BuildContext context) =>
+      BackdropGroup(backdropKey: _key, child: widget.child);
 }
 
 /// Round glass button with an icon.
@@ -120,7 +178,7 @@ class GlassIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final button = Glass(
       shape: BoxShape.circle,
-      blur: 18,
+      blur: 12,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
