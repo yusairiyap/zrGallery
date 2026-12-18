@@ -112,6 +112,10 @@ import com.zr.zr_gallery.ui.common.rememberAnchor
 import com.zr.zr_gallery.ui.common.rememberItems
 import com.zr.zr_gallery.ui.common.rememberLibrary
 import com.zr.zr_gallery.ui.common.statusTop
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.zr.zr_gallery.ui.common.rememberHideOnScroll
 import com.zr.zr_gallery.ui.common.tileGestures
 import com.zr.zr_gallery.ui.glass.Glass
 import com.zr.zr_gallery.ui.glass.GlassIconButton
@@ -178,6 +182,11 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
     val menuAnchor = rememberAnchor()
     val gridAlpha by animateFloatAsState(if (peek) 0f else 1f, tween(220), label = "peek")
     val top = statusTop()
+    val barWatch = rememberHideOnScroll()
+    val barHide by animateFloatAsState(
+        if (barWatch.hidden && !selecting && !arranging) 1f else 0f,
+        tween(300, easing = FastOutSlowInEasing), label = "barHide",
+    )
 
     fun menu(): List<MenuEntry> = buildList {
         val custom = customId != null
@@ -211,12 +220,18 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
     GlassScreen(
         background = {
             if (!embedded) AppBackdrop(Modifier.fillMaxSize())
-            if (background != null) FolderBackground(background, Modifier.fillMaxSize())
+            if (background != null) FolderBackground(background, Modifier.fillMaxSize(), full = settings.hqBackgrounds)
         },
         bars = {
             // Top bar.
             Row(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top + 10.dp).alpha(gridAlpha),
+                Modifier.fillMaxWidth()
+                    .graphicsLayer {
+                        // Tucks up out of the way while scrolling down, like the bottom bar.
+                        translationY = -barHide * (size.height + (top + 10.dp).toPx())
+                        alpha = gridAlpha * (1f - barHide)
+                    }
+                    .padding(start = 12.dp, end = 12.dp, top = top + 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 when {
@@ -306,7 +321,7 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             }
         },
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().nestedScroll(barWatch)) {
             val widthDp = maxWidth.value
             val columns = gridColumnsFor(settings.columns, widthDp)
             val masonry = settings.masonry && !arranging
@@ -314,7 +329,7 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             val side = if (flat) 0.dp else if (masonry) 10.dp else 6.dp
             // Edge to edge still keeps a hairline between photos so they read apart.
             val gap = if (flat) 1.dp else 4.dp
-            val radius = if (flat) 0 else 12
+            val radius = if (flat) 0 else settings.tileRadius
             val d = LocalDensity.current
             val cellPx = with(d) { ((maxWidth - side * 2) / columns).roundToPx() }
             val header: @Composable () -> Unit = {

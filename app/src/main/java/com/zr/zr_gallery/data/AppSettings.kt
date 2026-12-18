@@ -77,6 +77,8 @@ class AppSettings(context: Context) {
     var softEdges by mutableStateOf(true); private set
     /** With Glass blur on: drop the blur around a playing video, bring it back on pause. */
     var videoNoBlur by mutableStateOf(true); private set
+    var hqBackgrounds by mutableStateOf(true); private set
+    var tileRadius by mutableStateOf(12); private set
     var collageFolderId by mutableStateOf<String?>(null); private set
     var snapFolderId by mutableStateOf<String?>(null); private set
     var albumPaneWidth by mutableStateOf(420.0); private set
@@ -147,6 +149,8 @@ class AppSettings(context: Context) {
         glassBlur = bool("glassBlur", true)
         softEdges = bool("softEdges", true)
         videoNoBlur = bool("videoNoBlur", true)
+        hqBackgrounds = bool("hqBackgrounds", true)
+        tileRadius = int("tileRadius", 12).coerceIn(0, 28)
         collageFolderId = string("collageFolderId")
         snapFolderId = string("snapFolderId")
         albumPaneWidth = double("albumPaneWidth", 420.0)
@@ -209,6 +213,10 @@ class AppSettings(context: Context) {
     fun setGlassBlur(v: Boolean) { glassBlur = v; put("glassBlur", v) }
     @JvmName("changeVideoNoBlur")
     fun setVideoNoBlur(v: Boolean) { videoNoBlur = v; put("videoNoBlur", v) }
+    @JvmName("changeHqBackgrounds")
+    fun setHqBackgrounds(v: Boolean) { hqBackgrounds = v; put("hqBackgrounds", v) }
+    @JvmName("changeTileRadius")
+    fun setTileRadius(v: Int) { tileRadius = v.coerceIn(0, 28); put("tileRadius", tileRadius) }
     @JvmName("changeSoftEdges")
     fun setSoftEdges(v: Boolean) { softEdges = v; put("softEdges", v) }
     @JvmName("changeAppBackground")
@@ -467,7 +475,7 @@ class AppSettings(context: Context) {
             "slideSeconds", "kenBurns", "highRefresh", "musicId", "musicTitle",
             "backgrounds", "favorites", "hiddenAlbums", "hiddenAssets", "collages",
             "customAlbums", "collageFolders", "listHiddenAlbums", "folderOrder",
-            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "videoNoBlur", "collageFolderId",
+            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "videoNoBlur", "hqBackgrounds", "tileRadius", "collageFolderId",
             "snapFolderId", "albumPaneWidth", "accentColor", "appBackground",
             "videoSwipeCloses", "videoSwipePages", "font", "showFolders",
         )

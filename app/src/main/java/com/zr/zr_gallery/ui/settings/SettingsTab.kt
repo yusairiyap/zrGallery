@@ -37,6 +37,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
@@ -412,6 +415,8 @@ private fun LookItems() {
     }, trailing = { Chevron() })
     SwitchRow(Icons.Rounded.BlurOn, "Glass blur", "Frosted panels. Turn off to save battery", s.glassBlur, s::setGlassBlur)
     SwitchRow(Icons.Rounded.Speed, "High refresh rate", "Smoother scrolling, uses a bit more battery", s.highRefresh, s::setHighRefresh)
+    SwitchRow(Icons.Rounded.HighQuality, "Full quality backgrounds", "App and folder backgrounds at the photo's real size. Off uses less memory",
+        s.hqBackgrounds, s::setHqBackgrounds)
     SwitchRow(Icons.Rounded.Gradient, "Soft edges when scrolling", "Photos and albums fade out at the top and bottom", s.softEdges, s::setSoftEdges)
 }
 
@@ -685,6 +690,13 @@ private fun GridItems() {
     val scope = rememberCoroutineScope()
     val orderAnchor = rememberAnchor()
     GridStylePicker()
+    AnimatedVisibility(s.gridStyle != "flat") {
+        Column {
+            SliderRow(Icons.Rounded.RoundedCorner, "Corner roundness", s.tileRadius.toFloat(), 0f..28f, 13) {
+                s.setTileRadius(it.roundToInt())
+            }
+        }
+    }
     SwitchRow(Icons.Rounded.Dashboard, "Masonry grid", "Keep each photo's shape instead of squares", s.masonry, s::setMasonry)
     SettingRow(
         Icons.Rounded.SwapVert, "Order",
@@ -773,6 +785,7 @@ private fun GridStylePicker() {
 private fun GridPreview(flat: Boolean, modifier: Modifier) {
     val a = Ink.accent
     val t = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
+    val r = app.settings.tileRadius
     Canvas(modifier.clip(RoundedCornerShape(if (flat) 4.dp else 10.dp))) {
         val gap = if (flat) 1f else 4.dp.toPx()
         val side = (size.width - gap * 2) / 3
@@ -780,7 +793,7 @@ private fun GridPreview(flat: Boolean, modifier: Modifier) {
             val c = lerp(a, t, (i % 4) / 3f).copy(alpha = 0.35f + (i % 3) * 0.2f)
             drawRoundRect(
                 c, Offset((i % 3) * (side + gap), (i / 3) * (side + gap)), Size(side, side),
-                CornerRadius(if (flat) 0f else 6.dp.toPx()),
+                CornerRadius(if (flat) 0f else (r / 2f).dp.toPx()),
             )
         }
     }

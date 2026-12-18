@@ -91,7 +91,11 @@ fun thumbSizeFor(px: Int): Int = when {
     px <= 192 -> 192
     px <= 256 -> 256
     px <= 384 -> 384
-    else -> 512
+    px <= 512 -> 512
+    px <= 768 -> 768
+    px <= 1024 -> 1024
+    px <= 1536 -> 1536
+    else -> 2048
 }
 
 /** A sized MediaStore thumbnail, fast and cached in memory. */
@@ -108,7 +112,7 @@ fun ThumbImage(
         // item was tapped in) while this size loads, so nothing blinks empty.
         val cache = coil.Coil.imageLoader(ctx).memoryCache
         val ready = cache?.get(coil.memory.MemoryCache.Key(thumbKey(item, px))) != null
-        val stand = if (ready) null else listOf(512, 384, 256, 192, 128).filter { it != px }
+        val stand = if (ready) null else listOf(2048, 1536, 1024, 768, 512, 384, 256, 192, 128).filter { it != px }
             .map { thumbKey(item, it) }
             .firstOrNull { cache?.get(coil.memory.MemoryCache.Key(it)) != null }
         ImageRequest.Builder(ctx).data(Thumb(item, px))
@@ -273,14 +277,25 @@ fun VideoSurface(player: Player, modifier: Modifier = Modifier, crop: Boolean = 
 
 /** A folder's custom background: a photo, or a muted looping video, with a soft fade for text. */
 @Composable
-fun FolderBackground(assetId: String, modifier: Modifier = Modifier, animate: Boolean = true, scrim: Boolean = true) {
+fun FolderBackground(
+    assetId: String,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+    scrim: Boolean = true,
+    /** Draw the photo at its real size (capped so huge photos can't run out of memory). */
+    full: Boolean = false,
+) {
     val lib = rememberLibrary()
     val item = lib.item(assetId)
     val dark = LocalDark.current
     Box(modifier) {
         if (item != null) {
             if (item.isVideo && animate) LoopingVideo(item, Modifier.fillMaxSize())
-            else ThumbImage(item, 512, Modifier.fillMaxSize())
+            else {
+                ThumbImage(item, 512, Modifier.fillMaxSize())
+                // The sharp copy loads on top, so the soft one shows until it's ready.
+                if (full && !item.isVideo) FullImage(item, Modifier.fillMaxSize(), maxPx = 4096, contentScale = ContentScale.Crop)
+            }
         }
         if (scrim) {
             val c = if (dark) Color.Black else Color.White
@@ -326,7 +341,7 @@ fun AppBackdrop(modifier: Modifier = Modifier, choice: String = app.settings.app
     val scheme = MaterialTheme.colorScheme
     if (choice.startsWith("asset:")) {
         Box(modifier.background(if (dark) Color(0xFF06060A) else Color(0xFFF3F2FA))) {
-            FolderBackground(choice.removePrefix("asset:"), Modifier.fillMaxSize())
+            FolderBackground(choice.removePrefix("asset:"), Modifier.fillMaxSize(), full = app.settings.hqBackgrounds)
         }
         return
     }
