@@ -13,7 +13,7 @@
 
 ## Changes made
 
-<!-- The files, widgets, screens or Android resources the reviewer should look at, grouped the same way. -->
+<!-- The files, screens, composables or Android resources the reviewer should look at, grouped the same way. -->
 
 ## How to test
 
@@ -22,7 +22,7 @@
 ## Checklist
 
 - [ ] CI (Build APK) is green on the latest commit
-- [ ] `flutter analyze` and `flutter test` pass locally
+- [ ] Unit tests (`./gradlew testDebugUnitTest`) pass
 - [ ] Checked in both light and dark mode, on phone and tablet widths
 - [ ] New Android permissions are declared in `AndroidManifest.xml` and asked for at runtime
 - [ ] README updated where the feature needs it

@@ -1,8 +1,7 @@
 name: Build APK
 
-# Same cloud-build recipe as pc-ify: commit only our Android customisations,
-# let `flutter create` fill in the generated bits (Gradle wrapper etc.) on the
-# runner, then build a release APK and upload it as a downloadable artifact.
+# Native Kotlin build. Runs the unit tests, then builds one signed release
+# APK with Gradle and uploads it as a downloadable artifact.
 
 on:
   push:
@@ -31,54 +30,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.3
-          cache: true
-
-      - name: Cache pub dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
-          restore-keys: pub-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate missing Android binary files
-        run: flutter create --org com.zr --project-name zr_gallery --platforms=android .
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos
-
-      - name: Unit and widget tests
-        run: flutter test
-
-      # The NDK that Flutter needs isn't on the runner image, and its 700 MB
-      # download sometimes arrives broken ("Error reading Zip content").
-      # Keep it in the cache, and retry the download when it isn't cached.
-      - name: Cache Android NDK
-        uses: actions/cache@v4
-        with:
-          path: /usr/local/lib/android/sdk/ndk/28.2.13676358
-          key: ndk-${{ runner.os }}-28.2.13676358
-
-      - name: Install Android NDK (with retries)
-        run: |
-          NDK=28.2.13676358
-          if [ ! -f "$ANDROID_HOME/ndk/$NDK/source.properties" ]; then
-            for i in 1 2 3; do
-              yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null && break
-              echo "NDK download failed (try $i), retrying"
-              rm -rf "$ANDROID_HOME/ndk/$NDK"
-              sleep 15
-            done
-          fi
-          test -f "$ANDROID_HOME/ndk/$NDK/source.properties"
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Set up release signing
         env:
@@ -88,44 +41,43 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/keystore.jks || { echo "base64 decode failed"; exit 1; }
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > keystore.jks || { echo "base64 decode failed"; exit 1; }
             {
               echo "storeFile=keystore.jks"
               echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
               echo "keyAlias=$ANDROID_KEY_ALIAS"
               echo "keyPassword=$ANDROID_KEY_PASSWORD"
-            } > android/key.properties
+            } > key.properties
             echo "Release signing configured."
           else
             echo "No keystore secret set, using debug signing."
           fi
 
-      - name: Build APK (split per ABI)
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build release APK
         env:
           COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RUN_NUMBER: ${{ github.run_number }}
-        # The app shows the short commit hash as its version. The run
-        # number becomes the Android version code, so each build installs
-        # over the last one.
+        # The app shows the short commit hash as its version. The version
+        # code is 100000 + run number, above every Flutter build, so this
+        # installs over the Flutter app and each new build over the last.
         run: |
           SHORT_SHA="${COMMIT_SHA:0:7}"
           echo "Version: $SHORT_SHA, build $RUN_NUMBER"
-          flutter build apk --release --split-per-abi \
-            --build-number="$RUN_NUMBER" \
-            --dart-define=GIT_SHA="$SHORT_SHA" \
-            --dart-define=BUILD_NUMBER="$RUN_NUMBER"
+          ./gradlew --no-daemon assembleRelease \
+            -PgitSha="$SHORT_SHA" -PbuildNumber="$RUN_NUMBER"
+          cp app/build/outputs/apk/release/app-release.apk "zrgallery-$RUN_NUMBER.apk"
 
-      - name: Upload arm64 APK
+      - name: Check signature
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "zrgallery-${{ github.run_number }}.apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: zrgallery-arm64-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          retention-days: 30
-
-      - name: Upload armv7 APK
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-        uses: actions/upload-artifact@v4
-        with:
-          name: zrgallery-armv7-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          name: zrgallery-${{ github.run_number }}
+          path: zrgallery-${{ github.run_number }}.apk
           retention-days: 30
