@@ -250,11 +250,16 @@ class Overlays {
     @Composable
     fun Host() {
         val dark = LocalDark.current
-        Box(Modifier.fillMaxSize()) {
-            for (layer in layers.toList()) {
-                key(layer) { Layer(layer, dark) }
+        // Blur the screen that is on top of the stack.
+        val nav = com.zr.zr_gallery.ui.nav.LocalNav.current
+        val haze = ScreenHaze.states[nav.top.key]
+        androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) {
+            Box(Modifier.fillMaxSize()) {
+                for (layer in layers.toList()) {
+                    key(layer) { Layer(layer, dark) }
+                }
+                Toast()
             }
-            Toast()
         }
     }
 

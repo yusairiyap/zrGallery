@@ -50,11 +50,19 @@ fun Modifier.holdToPeek(onHold: (Boolean) -> Unit) = composed {
     pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
-            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
-            if (up == null) {
-                hold(true)
+            // Null only when the press outlasted the long-press time. A lift,
+            // a scroll or a button that took the press all end it early.
+            val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 waitForUpOrCancellation()
-                hold(false)
+                true
+            }
+            if (ended == null) {
+                hold(true)
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    hold(false)
+                }
             }
         }
     }

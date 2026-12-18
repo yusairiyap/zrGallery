@@ -42,6 +42,11 @@ import dev.chrisbanes.haze.hazeChild
  */
 val LocalHaze = compositionLocalOf<HazeState?> { null }
 
+/** The blur source of each screen on the stack, by its nav entry key. */
+object ScreenHaze {
+    val states = androidx.compose.runtime.mutableStateMapOf<String, HazeState>()
+}
+
 /** Settings > Glass blur. Off draws plain tinted panels, lighter on the GPU. */
 val LocalBlurOn = staticCompositionLocalOf { true }
 

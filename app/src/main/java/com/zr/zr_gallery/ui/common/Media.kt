@@ -139,7 +139,7 @@ fun AssetTile(
     favorite: Boolean = false,
     radius: Int = 0,
     contentScale: ContentScale = ContentScale.Crop,
-    onClick: () -> Unit = {},
+    onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val scale by animateFloatAsState(if (selected) 0.88f else 1f, tween(180), label = "sel")
@@ -147,7 +147,12 @@ fun AssetTile(
     val accent = MaterialTheme.colorScheme.primary
     Box(
         modifier
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            // Only when asked for: a click handler here would take the taps
+            // that the album grid's own gestures need to open the viewer.
+            .then(
+                if (onClick != null || onLongClick != null) Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
+                else Modifier,
+            )
             .background(if (LocalDark.current) Color(0xFF15141C) else Color(0xFFE6E4EE)),
     ) {
         Box(Modifier.fillMaxSize().scale(scale).clip(if (selected) RoundedCornerShape((radius + 10).dp) else shape)) {

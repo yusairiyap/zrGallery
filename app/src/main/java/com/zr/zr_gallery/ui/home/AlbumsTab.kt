@@ -185,6 +185,7 @@ fun AlbumsTab() {
         })
     }
 
+    var movedInDrag by remember { mutableStateOf(false) }
     val list: @Composable (Modifier) -> Unit = { mod ->
         BoxWithConstraints(mod) {
             val widthDp = maxWidth.value
@@ -192,6 +193,7 @@ fun AlbumsTab() {
             val state = rememberLazyGridState()
             val mineIds = mine.map { it.id }.toSet()
             val reorder = rememberReorderableLazyGridState(state) { from, to ->
+                movedInDrag = true
                 val f = from.key as? String ?: return@rememberReorderableLazyGridState
                 val t = to.key as? String ?: return@rememberReorderableLazyGridState
                 val fromMine = f in mineIds
@@ -239,13 +241,15 @@ fun AlbumsTab() {
                     ReorderableItem(reorder, a.id) { dragging ->
                         AlbumCard(
                             a,
+                            // Hold and let go for the album's actions; hold and move to reorder.
                             Modifier.aspectRatio(0.82f).longPressDraggableHandle(
-                                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
                             ),
                             selected = wide && selectedId == a.id,
                             lifted = dragging,
                             onClick = { open(a) },
-                            onLongClick = { albumMenu(a) },
+                            onLongClick = {},
                         )
                     }
                 }
@@ -258,13 +262,15 @@ fun AlbumsTab() {
                     ReorderableItem(reorder, a.id) { dragging ->
                         AlbumCard(
                             a,
+                            // Hold and let go for the album's actions; hold and move to reorder.
                             Modifier.aspectRatio(0.82f).longPressDraggableHandle(
-                                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
                             ),
                             selected = wide && selectedId == a.id,
                             lifted = dragging,
                             onClick = { open(a) },
-                            onLongClick = { albumMenu(a) },
+                            onLongClick = {},
                         )
                     }
                 }

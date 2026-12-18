@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.zr.zr_gallery.data.AppSettings
 import com.zr.zr_gallery.ui.glass.Glass
 import com.zr.zr_gallery.ui.glass.LocalHaze
+import com.zr.zr_gallery.ui.glass.ScreenHaze
 import com.zr.zr_gallery.ui.glass.MenuEntry
 import com.zr.zr_gallery.ui.theme.Ink
 import dev.chrisbanes.haze.HazeState
@@ -90,14 +91,23 @@ fun GlassScreen(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val state = remember { HazeState() }
-    CompositionLocalProvider(LocalHaze provides state) {
-        Box(modifier.fillMaxSize()) {
+    // Menus and sheets open above the screen on top, so they blur that one.
+    val entry = com.zr.zr_gallery.ui.nav.LocalEntry.current
+    androidx.compose.runtime.DisposableEffect(entry, state) {
+        val key = entry?.key
+        if (key != null) ScreenHaze.states[key] = state
+        onDispose { if (key != null && ScreenHaze.states[key] === state) ScreenHaze.states.remove(key) }
+    }
+    Box(modifier.fillMaxSize()) {
+        // Glass inside the blurred area must not blur that same area (it
+        // would draw itself), so it gets the tinted look instead.
+        CompositionLocalProvider(LocalHaze provides null) {
             Box(Modifier.fillMaxSize().haze(state)) {
                 background()
                 content()
             }
-            bars()
         }
+        CompositionLocalProvider(LocalHaze provides state) { bars() }
     }
 }
 

@@ -73,6 +73,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.CompositionLocalProvider
+import com.zr.zr_gallery.ui.glass.LocalHaze
+import com.zr.zr_gallery.ui.glass.ScreenHaze
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -137,6 +142,12 @@ fun ViewerScreen(route: Route.Viewer) {
     val entry = LocalEntry.current
     val dark = LocalDark.current
     val source: AlbumSource? = route.source
+    val hazeState = remember { HazeState() }
+    androidx.compose.runtime.DisposableEffect(entry, hazeState) {
+        val key = entry?.key
+        if (key != null) ScreenHaze.states[key] = hazeState
+        onDispose { if (key != null && ScreenHaze.states[key] === hazeState) ScreenHaze.states.remove(key) }
+    }
 
     // Hide the system bars with the viewer's own bars.
     val window = ctx.findActivity()?.window
@@ -164,6 +175,10 @@ fun ViewerScreen(route: Route.Viewer) {
         val away = (abs(dismiss.value) / (heightPx * 0.5f)).coerceIn(0f, 1f)
         val chromeShown = chrome && !dragging && !leaving
         val base = if (dark) Color.Black else Color(0xFFF2F1F7)
+        // The photo is the blur source for the bars and for menus opened here.
+        // Glass drawn inside the source (the video controls) must not blur
+        // the source itself, or it draws itself over and over.
+        Box(Modifier.fillMaxSize().haze(hazeState)) { CompositionLocalProvider(LocalHaze provides null) {
         Box(Modifier.fillMaxSize().background(base.copy(alpha = (1f - away * 1.2f).coerceIn(0f, 1f))))
 
         val onDismissDrag: (Float) -> Unit = { dy ->
@@ -205,6 +220,8 @@ fun ViewerScreen(route: Route.Viewer) {
             }
         }
 
+        } }
+        CompositionLocalProvider(LocalHaze provides hazeState) {
         // Top bar.
         AnimatedVisibility(chromeShown, enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it }) {
             TopBar(
@@ -256,6 +273,7 @@ fun ViewerScreen(route: Route.Viewer) {
                     scope.launch { if (abs(i - index) > 3) pager.scrollToPage(i) else pager.animateScrollToPage(i) }
                 }
             }
+        }
         }
     }
 }
