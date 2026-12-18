@@ -1,5 +1,6 @@
 package com.zr.zr_gallery.ui.vault
 
+import com.zr.zr_gallery.ui.common.softScrollEdges
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -88,8 +89,11 @@ fun VaultScreen() {
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = albumColumnsFor(maxWidth.value, false)
+            val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
             LazyVerticalGrid(
-                GridCells.Fixed(columns), Modifier.fillMaxSize(),
+                GridCells.Fixed(columns),
+                Modifier.fillMaxSize().softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 64.dp, 48.dp),
+                gridState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {

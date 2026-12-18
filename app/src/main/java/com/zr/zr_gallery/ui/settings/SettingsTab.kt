@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import com.zr.zr_gallery.ui.common.fadeEdges
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +64,7 @@ import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Swipe
@@ -212,17 +216,31 @@ fun SettingsTab() {
         } else {
             Row(Modifier.fillMaxSize()) {
                 list(Modifier.width(360.dp))
-                val current = cats.firstOrNull { it.id == selected } ?: cats.first()
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState())
-                        .padding(start = 8.dp, end = 20.dp, top = statusTop() + 30.dp, bottom = navClearance()),
-                ) {
-                    Text(
-                        current.title.uppercase(), letterSpacing = 1.2.sp, fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold, color = Ink.muted,
-                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
-                    )
-                    Section { CategoryItems(current.id) }
+                // Switching group slides and fades the right side only, the
+                // same way the tabs switch.
+                androidx.compose.animation.AnimatedContent(
+                    selected,
+                    Modifier.weight(1f),
+                    transitionSpec = {
+                        val down = cats.indexOfFirst { it.id == targetState } >= cats.indexOfFirst { it.id == initialState }
+                        val ease = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        (androidx.compose.animation.fadeIn(tween(380)) + androidx.compose.animation.slideInVertically(ease) { h -> (if (down) 0.05f else -0.05f).let { (h * it).toInt() } }) togetherWith
+                            (androidx.compose.animation.fadeOut(tween(220)) + androidx.compose.animation.slideOutVertically(ease) { h -> (if (down) -0.03f else 0.03f).let { (h * it).toInt() } })
+                    },
+                    label = "settings group",
+                ) { id ->
+                    val current = cats.firstOrNull { it.id == id } ?: cats.first()
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(start = 8.dp, end = 20.dp, top = statusTop() + 30.dp, bottom = navClearance()),
+                    ) {
+                        Text(
+                            current.title.uppercase(), letterSpacing = 1.2.sp, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold, color = Ink.muted,
+                            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                        )
+                        Section { CategoryItems(current.id) }
+                    }
                 }
             }
         }
@@ -385,6 +403,7 @@ private fun LookItems() {
     }, trailing = { Chevron() })
     SwitchRow(Icons.Rounded.BlurOn, "Glass blur", "Frosted panels. Turn off to save battery", s.glassBlur, s::setGlassBlur)
     SwitchRow(Icons.Rounded.Speed, "High refresh rate", "Smoother scrolling, uses a bit more battery", s.highRefresh, s::setHighRefresh)
+    SwitchRow(Icons.Rounded.Gradient, "Soft edges when scrolling", "Photos and albums fade out at the top and bottom", s.softEdges, s::setSoftEdges)
 }
 
 /** Small, medium or large: three little phones, each drawn at the size the app would be. */
@@ -717,7 +736,7 @@ private fun GridStylePicker() {
     val s = app.settings
     androidx.compose.foundation.layout.Row(
         // Both cards take the height of the taller one.
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp).widthIn(max = 420.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         for ((value, label, hint) in listOf(
@@ -732,7 +751,7 @@ private fun GridStylePicker() {
                     .clickable { s.setGridStyle(value) }.padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GridPreview(flat = value == "flat", Modifier.fillMaxWidth().aspectRatio(1f))
+                GridPreview(flat = value == "flat", Modifier.widthIn(max = 96.dp).fillMaxWidth().aspectRatio(1f))
                 Spacer(Modifier.height(8.dp))
                 Text(label, color = Ink.onGlass, fontWeight = FontWeight.Bold)
                 Text(hint, color = Ink.muted, fontSize = 12.sp, textAlign = TextAlign.Center)

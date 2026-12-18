@@ -167,7 +167,8 @@ fun AssetTile(
                 if (onClick != null || onLongClick != null) Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
                 else Modifier,
             )
-            .background(if (LocalDark.current) Color(0xFF15141C) else Color(0xFFE6E4EE)),
+            // Same shape as the photo, so no square corner shows behind it.
+            .background(if (LocalDark.current) Color(0xFF15141C) else Color(0xFFE6E4EE), shape),
     ) {
         Box(Modifier.fillMaxSize().scale(scale).clip(if (selected) RoundedCornerShape((radius + 10).dp) else shape)) {
             ThumbImage(item, thumbSizeFor(px), Modifier.fillMaxSize(), contentScale)

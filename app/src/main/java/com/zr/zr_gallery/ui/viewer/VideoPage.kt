@@ -48,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -138,6 +139,8 @@ fun VideoPage(
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
+    // Read only while drawing the timeline, so moving it every frame skips recomposition.
+    val smooth = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(item.durationMs) }
     var loop by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
@@ -206,7 +209,15 @@ fun VideoPage(
         onDispose { p.removeListener(l) }
     }
     LaunchedEffect(p) {
-        while (isActive && p != null) { position = p.currentPosition; delay(200) }
+        // Every frame while playing, so the timeline glides instead of stepping.
+        var lastText = 0L
+        while (isActive && p != null) {
+            if (p.isPlaying) androidx.compose.runtime.withFrameNanos { } else delay(120)
+            val now = p.currentPosition
+            smooth.longValue = now
+            val clock = android.os.SystemClock.uptimeMillis()
+            if (clock - lastText >= 250 || !p.isPlaying) { position = now; lastText = clock }
+        }
     }
 
     fun jump(sec: Int) {
@@ -335,7 +346,7 @@ fun VideoPage(
                     Spacer(Modifier.width(8.dp))
                     Text(formatDuration(position), color = Ink.onGlass, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
-                    FilmScrubber(item, position, duration, Modifier.weight(1f).height(40.dp)) { player?.seekTo(it) }
+                    FilmScrubber(item, { smooth.longValue }, duration, Modifier.weight(1f).height(40.dp)) { player?.seekTo(it) }
                     Spacer(Modifier.width(8.dp))
                     Text(formatDuration(duration), color = Ink.muted, fontSize = 12.sp)
                     Spacer(Modifier.width(6.dp))
@@ -367,7 +378,7 @@ private val filmCache = object : LinkedHashMap<String, androidx.compose.runtime.
 
 /** A slim strip of the video's frames that works as its timeline. Drag or tap to scrub. */
 @Composable
-fun FilmScrubber(item: MediaItem, position: Long, duration: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
+fun FilmScrubber(item: MediaItem, position: () -> Long, duration: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
     val ctx = LocalContext.current
     // Kept across the controls hiding and showing; made again only for another video.
     val frames = remember(item.key) {
@@ -418,11 +429,13 @@ fun FilmScrubber(item: MediaItem, position: Long, duration: Long, modifier: Modi
                 }
             }
         }
-        val frac = (scrub ?: if (duration > 0) position.toFloat() / duration else 0f).coerceIn(0f, 1f)
-        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(accent.copy(alpha = 0.22f)))
-        val x = with(d) { (maxWidth.toPx() * frac).roundToInt() }
+        // Worked out in the draw and layout steps only, so a frame-by-frame
+        // position never recomposes the strip.
+        fun frac() = (scrub ?: if (duration > 0) position().toFloat() / duration else 0f).coerceIn(0f, 1f)
+        val tint = accent.copy(alpha = 0.22f)
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(tint, size = size.copy(width = size.width * frac())) })
         Box(
-            Modifier.offset { IntOffset(x - 2.dp.roundToPx(), 0) }.width(4.dp).fillMaxHeight()
+            Modifier.offset { IntOffset((constraints.maxWidth * frac()).roundToInt() - 2.dp.roundToPx(), 0) }.width(4.dp).fillMaxHeight()
                 .background(Color.White, RoundedCornerShape(2.dp)),
         )
     }

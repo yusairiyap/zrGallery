@@ -1,5 +1,6 @@
 package com.zr.zr_gallery.ui.smart
 
+import com.zr.zr_gallery.ui.common.softScrollEdges
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +71,7 @@ fun SmartTab() {
         )
     }
     // Counting is a quick filter over the in-memory index.
-    val shown = remember(groups, lib, settings.hiddenAssets, settings.collageFolderId, settings.snapFolderId) {
+    val shown = remember(groups, lib, settings.hiddenAssets, settings.hiddenAlbums, settings.listHiddenAlbums, settings.favorites, settings.collageFolderId, settings.snapFolderId) {
         groups.map { g ->
             g to if (!g.hideEmpty || !lib.loaded) g.albums else g.albums.filter { it.items(lib, settings).isNotEmpty() }
         }.filter { it.second.isNotEmpty() }
@@ -84,10 +85,13 @@ fun SmartTab() {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthDp = maxWidth.value
         val columns = albumColumnsFor(widthDp, false, settings.albumColumns)
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
         LazyVerticalGrid(
             GridCells.Fixed(columns),
             Modifier.fillMaxSize().alpha(peekAlpha)
-                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it }),
+                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it })
+                .softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
+            gridState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -1,5 +1,6 @@
 package com.zr.zr_gallery.ui.collage
 
+import com.zr.zr_gallery.ui.common.softScrollEdges
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,9 +115,12 @@ fun CollagesTab() {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = cardColumns(maxWidth.value, 200f)
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
         LazyVerticalGrid(
             GridCells.Fixed(columns),
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize()
+                .softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
+            gridState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = navClearance()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

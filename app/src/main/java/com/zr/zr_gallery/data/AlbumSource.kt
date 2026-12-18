@@ -80,10 +80,16 @@ data class AlbumSource(
             },
         )
 
-        /** Items outside vault folders, for smart albums. */
+        /**
+         * Items for smart albums: anything in a vault folder or in a folder
+         * hidden from the album list is left out, so a hidden album never
+         * shows up again inside Videos, Recent and the rest.
+         */
         private fun visible(lib: Library, s: AppSettings): List<MediaItem> {
             val vault = s.hiddenAlbums
-            return if (vault.isEmpty()) lib.all else lib.all.filterNot { it.bucketId in vault }
+            val listHidden = s.listHiddenAlbums
+            if (vault.isEmpty() && listHidden.isEmpty()) return lib.all
+            return lib.all.filterNot { it.bucketId in vault || it.bucketId in listHidden }
         }
 
         private fun smart(
@@ -104,7 +110,7 @@ data class AlbumSource(
         fun favorites() = AlbumSource(
             id = "smart:favorites", name = "Favorites", icon = Icons.Rounded.Favorite,
             isSmart = true, group = "library",
-            pick = { lib, s -> lib.all.filter { it.key in s.favorites } },
+            pick = { lib, s -> visible(lib, s).filter { it.key in s.favorites } },
         )
 
         fun onThisDay(now: Calendar = Calendar.getInstance()) = AlbumSource(

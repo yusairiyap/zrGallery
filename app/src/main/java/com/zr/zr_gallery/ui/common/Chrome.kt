@@ -165,18 +165,21 @@ private fun NavButton(item: NavItem, selected: Boolean, vertical: Boolean, compa
     val bg by animateColorAsState(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent, label = "b")
     val shape = RoundedCornerShape(28.dp)
     val inner = Modifier
+        // On the side rail every button is the same width, so icons and labels line up.
+        .then(if (vertical) Modifier.width(76.dp) else Modifier)
         .padding(2.dp)
         .background(bg, shape)
         .clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
         .animateContentSize()
         .padding(
-            horizontal = if (vertical) 10.dp else if (compact) 12.dp else if (selected) 18.dp else 14.dp,
+            horizontal = if (vertical) 4.dp else if (compact) 12.dp else if (selected) 18.dp else 14.dp,
             vertical = 12.dp,
         )
     if (vertical) {
         Column(inner, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(if (selected) item.selectedIcon else item.icon, item.label, tint = color, modifier = Modifier.size(24.dp))
-            Text(item.label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(item.label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     } else {
         Row(inner, verticalAlignment = Alignment.CenterVertically) {

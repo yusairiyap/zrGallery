@@ -1,5 +1,6 @@
 package com.zr.zr_gallery.ui.album
 
+import com.zr.zr_gallery.ui.common.softScrollEdges
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -389,7 +390,7 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                 masonry -> {
                     val state = rememberLazyStaggeredGridState()
                     LazyVerticalStaggeredGrid(
-                        StaggeredGridCells.Fixed(columns), gridMod, state, pad,
+                        StaggeredGridCells.Fixed(columns), gridMod.softScrollEdges(state, top + 64.dp, 72.dp), state, pad,
                         verticalItemSpacing = gap, horizontalArrangement = Arrangement.spacedBy(gap),
                         userScrollEnabled = !pinching,
                     ) {
@@ -404,7 +405,7 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                 else -> {
                     val state = rememberLazyGridState()
                     LazyVerticalGrid(
-                        GridCells.Fixed(columns), gridMod, state, pad,
+                        GridCells.Fixed(columns), gridMod.softScrollEdges(state, top + 64.dp, 72.dp), state, pad,
                         verticalArrangement = Arrangement.spacedBy(gap), horizontalArrangement = Arrangement.spacedBy(gap),
                         userScrollEnabled = !pinching,
                     ) {

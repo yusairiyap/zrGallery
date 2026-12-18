@@ -71,6 +71,8 @@ class AppSettings(context: Context) {
     var myFolders by mutableStateOf<List<String>>(emptyList()); private set
     var pinnedAlbums by mutableStateOf<List<String>>(emptyList()); private set
     var glassBlur by mutableStateOf(true); private set
+    /** Photos and albums fade out softly at the top and bottom while scrolling. */
+    var softEdges by mutableStateOf(true); private set
     var collageFolderId by mutableStateOf<String?>(null); private set
     var snapFolderId by mutableStateOf<String?>(null); private set
     var albumPaneWidth by mutableStateOf(420.0); private set
@@ -138,6 +140,7 @@ class AppSettings(context: Context) {
         myFolders = list("myFolders")
         pinnedAlbums = list("pinnedAlbums")
         glassBlur = bool("glassBlur", true)
+        softEdges = bool("softEdges", true)
         collageFolderId = string("collageFolderId")
         snapFolderId = string("snapFolderId")
         albumPaneWidth = double("albumPaneWidth", 420.0)
@@ -196,6 +199,7 @@ class AppSettings(context: Context) {
     fun setHighRefresh(v: Boolean) { highRefresh = v; put("highRefresh", v) }
     @JvmName("changeGlassBlur")
     fun setGlassBlur(v: Boolean) { glassBlur = v; put("glassBlur", v) }
+    fun setSoftEdges(v: Boolean) { softEdges = v; put("softEdges", v) }
     @JvmName("changeAppBackground")
     fun setAppBackground(v: String) { appBackground = v; put("appBackground", v) }
     @JvmName("changeVideoSwipeCloses")
@@ -452,7 +456,7 @@ class AppSettings(context: Context) {
             "slideSeconds", "kenBurns", "highRefresh", "musicId", "musicTitle",
             "backgrounds", "favorites", "hiddenAlbums", "hiddenAssets", "collages",
             "customAlbums", "collageFolders", "listHiddenAlbums", "folderOrder",
-            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "collageFolderId",
+            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "collageFolderId",
             "snapFolderId", "albumPaneWidth", "accentColor", "appBackground",
             "videoSwipeCloses", "videoSwipePages", "font", "showFolders",
         )

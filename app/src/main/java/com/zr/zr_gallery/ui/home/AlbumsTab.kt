@@ -1,5 +1,6 @@
 package com.zr.zr_gallery.ui.home
 
+import com.zr.zr_gallery.ui.common.softScrollEdges
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -227,7 +228,8 @@ fun AlbumsTab() {
             LazyVerticalGrid(
                 GridCells.Fixed(columns),
                 Modifier.fillMaxSize().alpha(peekAlpha)
-                    .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it }),
+                    .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it })
+                    .softScrollEdges(state, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
                 state,
                 PaddingValues(start = 12.dp, end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
