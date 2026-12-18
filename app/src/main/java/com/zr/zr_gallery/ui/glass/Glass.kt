@@ -76,6 +76,12 @@ fun HazeSource(state: HazeState, modifier: Modifier = Modifier, inner: HazeState
     }
 }
 
+/**
+ * Opacity of the blur for glass in an opening or closing menu, sheet or
+ * dialog. A fading parent doesn't fade the blur itself, so it's passed here.
+ */
+val LocalGlassAlpha = compositionLocalOf<() -> Float> { { 1f } }
+
 /** Settings > Glass blur. Off draws plain tinted panels, lighter on the GPU. */
 val LocalBlurOn = staticCompositionLocalOf { true }
 
@@ -99,6 +105,7 @@ fun Glass(
     val blurOn = LocalBlurOn.current
     val haze = LocalHaze.current
     val isLive = blurOn && live && haze != null
+    val glassAlpha = LocalGlassAlpha.current
     val (top, bottom) = when {
         isLive -> if (dark) {
             Color.White.copy(alpha = if (strong) 0.14f else 0.10f) to Color.White.copy(alpha = if (strong) 0.07f else 0.035f)
@@ -129,7 +136,7 @@ fun Glass(
                 ),
             )
             .clip(shape)
-            .then(if (isLive) Modifier.hazeChild(haze!!, style) else Modifier)
+            .then(if (isLive) Modifier.hazeChild(haze!!, style) { alpha = glassAlpha().coerceIn(0f, 1f) } else Modifier)
             .background(Brush.linearGradient(listOf(top, bottom)))
             .border(1.dp, edge, shape),
         contentAlignment = contentAlignment,

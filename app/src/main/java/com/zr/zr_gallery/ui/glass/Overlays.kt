@@ -4,6 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -277,8 +281,18 @@ class Overlays {
             Layer.Kind.Menu -> Color.Black.copy(alpha = 0.08f)
             else -> Color.Black.copy(alpha = if (dark) 0.45f else 0.25f)
         }
+        // One transition drives opening and closing, so the panel, its blur
+        // and the scrim all animate out together before the layer goes.
+        val t = androidx.compose.animation.core.rememberTransition(layer.shown, label = "layer")
+        val progress = t.animateFloat(
+            transitionSpec = {
+                if (targetState) tween(if (layer.kind == Layer.Kind.Menu) 220 else 260, easing = FastOutSlowInEasing)
+                else tween(if (layer.kind == Layer.Kind.Menu) 160 else 190, easing = FastOutLinearInEasing)
+            },
+            label = "progress",
+        ) { if (it) 1f else 0f }
         Box(Modifier.fillMaxSize()) {
-            AnimatedVisibility(layer.shown, enter = fadeIn(tween(180)), exit = fadeOut(tween(150))) {
+            t.AnimatedVisibility({ it }, enter = fadeIn(tween(180)), exit = fadeOut(tween(170))) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -286,26 +300,27 @@ class Overlays {
                         .clickable(remember { MutableInteractionSource() }, indication = null, onClick = close),
                 )
             }
-            when (layer.kind) {
-                Layer.Kind.Menu -> AnimatedVisibility(
-                    layer.shown,
-                    enter = fadeIn(tween(40)),
-                    exit = fadeOut(tween(140)),
-                ) { layer.content(close) }
+            CompositionLocalProvider(LocalGlassAlpha provides { progress.value }) {
+                when (layer.kind) {
+                    // Menus scale and fade out of their anchor, and back into it.
+                    Layer.Kind.Menu -> CompositionLocalProvider(LocalMenuProgress provides { progress.value }) {
+                        layer.content(close)
+                    }
 
-                Layer.Kind.Sheet -> AnimatedVisibility(
-                    layer.shown,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(60)),
-                    exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(160)),
-                ) { layer.content(close) }
+                    Layer.Kind.Sheet -> t.AnimatedVisibility(
+                        { it },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(120)),
+                        exit = slideOutVertically(tween(190)) { it / 2 } + fadeOut(tween(170)),
+                    ) { layer.content(close) }
 
-                Layer.Kind.Dialog -> AnimatedVisibility(
-                    layer.shown,
-                    modifier = Modifier.align(Alignment.Center),
-                    enter = scaleIn(tween(200), initialScale = 0.9f) + fadeIn(tween(60)),
-                    exit = scaleOut(tween(140), targetScale = 0.95f) + fadeOut(tween(140)),
-                ) { layer.content(close) }
+                    Layer.Kind.Dialog -> t.AnimatedVisibility(
+                        { it },
+                        modifier = Modifier.align(Alignment.Center),
+                        enter = scaleIn(tween(220), initialScale = 0.9f) + fadeIn(tween(120)),
+                        exit = scaleOut(tween(170), targetScale = 0.94f) + fadeOut(tween(170)),
+                    ) { layer.content(close) }
+                }
             }
         }
     }
@@ -415,6 +430,9 @@ private fun DialogPanel(title: String, message: String?, buttons: @Composable ()
     }
 }
 
+/** How far the menu on screen has opened, 0 to 1, while it opens and closes. */
+private val LocalMenuProgress = androidx.compose.runtime.compositionLocalOf<() -> Float> { { 1f } }
+
 @Composable
 private fun MenuPanel(anchor: Rect, entries: List<MenuEntry>, close: () -> Unit) {
     val density = LocalDensity.current
@@ -433,13 +451,15 @@ private fun MenuPanel(anchor: Rect, entries: List<MenuEntry>, close: () -> Unit)
             .toInt().coerceIn(with(density) { 160.dp.roundToPx() }, screenH)
         Layout(
             content = {
-                val scale = remember { Animatable(0.6f) }
-                LaunchedEffect(Unit) { scale.animateTo(1f, tween(220)) }
+                val progress = LocalMenuProgress.current
                 Glass(
                     Modifier
                         .graphicsLayer {
-                            scaleX = scale.value
-                            scaleY = scale.value
+                            val p = progress()
+                            val sc = 0.6f + 0.4f * p
+                            scaleX = sc
+                            scaleY = sc
+                            alpha = (p * 1.6f).coerceIn(0f, 1f)
                             transformOrigin = origin
                         }
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
@@ -451,7 +471,7 @@ private fun MenuPanel(anchor: Rect, entries: List<MenuEntry>, close: () -> Unit)
                             .background(if (dark) Color(0x8C16151E) else Color(0x4DFFFFFF))
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 6.dp)
-                            .alpha(((scale.value - 0.7f) / 0.3f).coerceIn(0f, 1f)),
+                            .graphicsLayer { alpha = ((progress() - 0.25f) / 0.75f).coerceIn(0f, 1f) },
                     ) {
                         for (e in entries) MenuRow(e, close)
                     }
