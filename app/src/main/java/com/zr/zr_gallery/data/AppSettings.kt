@@ -199,6 +199,7 @@ class AppSettings(context: Context) {
     fun setHighRefresh(v: Boolean) { highRefresh = v; put("highRefresh", v) }
     @JvmName("changeGlassBlur")
     fun setGlassBlur(v: Boolean) { glassBlur = v; put("glassBlur", v) }
+    @JvmName("changeSoftEdges")
     fun setSoftEdges(v: Boolean) { softEdges = v; put("softEdges", v) }
     @JvmName("changeAppBackground")
     fun setAppBackground(v: String) { appBackground = v; put("appBackground", v) }
