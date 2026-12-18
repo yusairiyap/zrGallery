@@ -17,6 +17,15 @@ class AppSettings extends ChangeNotifier {
 
   ThemeMode themeMode = ThemeMode.system;
   bool masonry = false;
+
+  /// 'glass' (rounded tiles with gaps) or 'flat' (edge to edge squares
+  /// with no gaps, borders or glass, like Samsung's One UI gallery).
+  String gridStyle = 'glass';
+  bool get flatGrid => gridStyle == 'flat';
+
+  /// Shows the vault's lock button next to the title on the Albums page.
+  /// Off by default; the vault is always in Settings > Privacy.
+  bool showVaultButton = false;
   int columns = 3;
   double slideSeconds = 4;
   bool kenBurns = true;
@@ -90,6 +99,8 @@ class AppSettings extends ChangeNotifier {
   void _read() {
     themeMode = ThemeMode.values[_prefs.getInt('themeMode') ?? 0];
     masonry = _prefs.getBool('masonry') ?? false;
+    gridStyle = _prefs.getString('gridStyle') == 'flat' ? 'flat' : 'glass';
+    showVaultButton = _prefs.getBool('showVaultButton') ?? false;
     columns = _prefs.getInt('columns') ?? 3;
     slideSeconds = _prefs.getDouble('slideSeconds') ?? 4;
     kenBurns = _prefs.getBool('kenBurns') ?? true;
@@ -158,6 +169,18 @@ class AppSettings extends ChangeNotifier {
   void setMasonry(bool value) {
     masonry = value;
     _prefs.setBool('masonry', value);
+    _changed();
+  }
+
+  void setGridStyle(String value) {
+    gridStyle = value == 'flat' ? 'flat' : 'glass';
+    _prefs.setString('gridStyle', gridStyle);
+    _changed();
+  }
+
+  void setShowVaultButton(bool value) {
+    showVaultButton = value;
+    _prefs.setBool('showVaultButton', value);
     _changed();
   }
 
@@ -555,6 +578,8 @@ class AppSettings extends ChangeNotifier {
   static const _backupKeys = <String>[
     'themeMode',
     'masonry',
+    'gridStyle',
+    'showVaultButton',
     'columns',
     'slideSeconds',
     'kenBurns',

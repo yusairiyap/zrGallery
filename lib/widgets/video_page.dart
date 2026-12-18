@@ -13,6 +13,7 @@ import '../data/own_folders.dart';
 import 'glass.dart';
 import 'film_scrubber.dart';
 import 'media.dart';
+import 'view_rotation.dart';
 
 enum _Drag { none, seek, volume, brightness, dismiss, ignore }
 
@@ -58,10 +59,12 @@ class VideoPage extends StatefulWidget {
   State<VideoPage> createState() => _VideoPageState();
 }
 
-class _VideoPageState extends State<VideoPage>
-    with SingleTickerProviderStateMixin {
+class _VideoPageState extends State<VideoPage> with TickerProviderStateMixin {
   VideoPlayerController? _c;
   final _transform = TransformationController();
+
+  /// Two-finger twist turns the video; forgotten when the page closes.
+  late final _rotation = ViewRotation(this);
   late final AnimationController _zoomAnim = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 260),
@@ -159,6 +162,7 @@ class _VideoPageState extends State<VideoPage>
     _c?.removeListener(_onTick);
     _c?.dispose();
     _zoomAnim.dispose();
+    _rotation.dispose();
     _transform.dispose();
     ScreenControl.keepOn(false);
     super.dispose();
@@ -268,9 +272,11 @@ class _VideoPageState extends State<VideoPage>
     _drag = _Drag.none;
     _dragTotal = Offset.zero;
     _dragStart = d.localFocalPoint;
+    _rotation.start();
   }
 
   void _gestureUpdate(ScaleUpdateDetails d) {
+    _rotation.update(d);
     final c = _c;
     if (c == null || _zoomed || d.pointerCount != 1) return;
     _dragTotal += d.focalPointDelta;
@@ -334,6 +340,7 @@ class _VideoPageState extends State<VideoPage>
   }
 
   void _gestureEnd(ScaleEndDetails d) {
+    _rotation.end();
     if (_drag == _Drag.seek) _c?.seekTo(_seekTarget);
     if (_drag == _Drag.dismiss) {
       widget.onDismissEnd?.call(d.velocity.pixelsPerSecond.dy);
@@ -373,7 +380,7 @@ class _VideoPageState extends State<VideoPage>
             onInteractionStart: _gestureStart,
             onInteractionUpdate: _gestureUpdate,
             onInteractionEnd: _gestureEnd,
-            child: SizedBox.expand(child: media),
+            child: SizedBox.expand(child: _rotation.wrap(media)),
           ),
         ),
         if (_hint != null)

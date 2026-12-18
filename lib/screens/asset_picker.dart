@@ -171,6 +171,7 @@ class _PickerSheetState extends State<_PickerSheet> {
                       asset: asset,
                       selecting: widget.multiple,
                       selected: order >= 0,
+                      thumbSize: 256,
                       onTap: () => _tap(asset),
                     );
                   },

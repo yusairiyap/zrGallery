@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import 'media.dart';
+import 'view_rotation.dart';
 
-/// A photo you can pinch-zoom, pan and double-tap to zoom.
+/// A photo you can pinch-zoom, pan, twist to rotate and double-tap to zoom.
 class ZoomImage extends StatefulWidget {
   const ZoomImage({
     super.key,
@@ -29,9 +30,9 @@ class ZoomImage extends StatefulWidget {
   State<ZoomImage> createState() => _ZoomImageState();
 }
 
-class _ZoomImageState extends State<ZoomImage>
-    with SingleTickerProviderStateMixin {
+class _ZoomImageState extends State<ZoomImage> with TickerProviderStateMixin {
   final _transform = TransformationController();
+  late final _rotation = ViewRotation(this);
   late final AnimationController _anim = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 260),
@@ -57,6 +58,7 @@ class _ZoomImageState extends State<ZoomImage>
   void dispose() {
     _anim.dispose();
     _transform.dispose();
+    _rotation.dispose();
     super.dispose();
   }
 
@@ -71,9 +73,11 @@ class _ZoomImageState extends State<ZoomImage>
   void _start(ScaleStartDetails d) {
     _drag = Offset.zero;
     _dismissing = null;
+    _rotation.start();
   }
 
   void _update(ScaleUpdateDetails d) {
+    _rotation.update(d);
     if (d.pointerCount != 1 || _zoomed) {
       if (_dismissing == true) widget.onDismissUpdate?.call(0);
       _dismissing = false;
@@ -91,6 +95,7 @@ class _ZoomImageState extends State<ZoomImage>
       widget.onDismissEnd?.call(d.velocity.pixelsPerSecond.dy);
     }
     _dismissing = null;
+    _rotation.end();
     _report();
   }
 
@@ -126,25 +131,28 @@ class _ZoomImageState extends State<ZoomImage>
         onInteractionUpdate: _update,
         onInteractionEnd: _end,
         child: SizedBox.expand(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image(
-                image: thumbProvider(widget.asset, size: 400),
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-              ),
-              Image(
-                image: thumbProvider(widget.asset, size: 2600),
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                frameBuilder: (context, child, frame, sync) => AnimatedOpacity(
-                  opacity: frame == null && !sync ? 0 : 1,
-                  duration: const Duration(milliseconds: 200),
-                  child: child,
+          child: _rotation.wrap(
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                Image(
+                  image: thumbProvider(widget.asset, size: 400),
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
                 ),
-              ),
-            ],
+                Image(
+                  image: thumbProvider(widget.asset, size: 2600),
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  frameBuilder: (context, child, frame, sync) =>
+                      AnimatedOpacity(
+                        opacity: frame == null && !sync ? 0 : 1,
+                        duration: const Duration(milliseconds: 200),
+                        child: child,
+                      ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

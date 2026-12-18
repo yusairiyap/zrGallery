@@ -44,7 +44,10 @@ class _PermissionGateState extends State<PermissionGate>
       _ask();
     } else if (state == AppLifecycleState.resumed) {
       // Pick up photos taken or downloaded while zrGallery was away.
-      MediaRepository.instance.refresh(delay: Duration.zero);
+      MediaRepository.instance.refresh(
+        delay: Duration.zero,
+        onlyIfChanged: true,
+      );
     }
   }
 

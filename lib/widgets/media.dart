@@ -49,6 +49,7 @@ class AssetTile extends StatelessWidget {
     this.onLongPressEnd,
     this.radius = 10,
     this.keepShape = false,
+    this.thumbSize,
   });
 
   final AssetEntity asset;
@@ -64,13 +65,19 @@ class AssetTile extends StatelessWidget {
   final double radius;
   final bool keepShape;
 
+  /// Thumbnail size in pixels, picked by the grid from its cell size (see
+  /// [thumbSizeFor]). Smaller cells load and decode smaller pictures.
+  final int? thumbSize;
+
   @override
   Widget build(BuildContext context) {
     final settings = AppScope.of(context);
     final isVideo = asset.type == AssetType.video;
     final fav = settings.isFavorite(asset.id);
     Widget image = SoftImage(
-      image: keepShape ? thumbProvider(asset, size: 420) : squareThumb(asset),
+      image: keepShape
+          ? thumbProvider(asset, size: thumbSize ?? 420)
+          : squareThumb(asset, size: thumbSize ?? 300),
       radius: radius,
     );
     if (keepShape) {
@@ -88,27 +95,12 @@ class AssetTile extends StatelessWidget {
         scale: selected ? 0.88 : 1,
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(selected ? radius + 8 : radius),
-          child: Stack(
+        child: _clip(
+          selected ? (radius == 0 ? 6 : radius + 8) : radius,
+          Stack(
             fit: keepShape ? StackFit.loose : StackFit.expand,
             children: [
               if (keepShape) image else Positioned.fill(child: image),
-              // Soft edge: a faint light rim so tiles don't look cut out.
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(
-                        selected ? radius + 8 : radius,
-                      ),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
               if (isVideo)
                 Positioned(
                   left: 6,
@@ -159,6 +151,22 @@ class AssetTile extends StatelessWidget {
       ),
     );
   }
+
+  /// Square-cornered tiles skip clipping, which is cheaper to draw.
+  static Widget _clip(double r, Widget child) => r <= 0
+      ? child
+      : ClipRRect(borderRadius: BorderRadius.circular(r), child: child);
+}
+
+/// Thumbnail size for a grid cell [cellWidth] logical pixels wide, rounded
+/// up to a few fixed steps so scrolling reuses cached pictures.
+int thumbSizeFor(double cellWidth, double pixelRatio) {
+  const steps = [128, 192, 256, 320, 448, 640];
+  final want = cellWidth * pixelRatio;
+  for (final s in steps) {
+    if (s >= want) return s;
+  }
+  return steps.last;
 }
 
 class _Badge extends StatelessWidget {
@@ -518,37 +526,39 @@ class FolderBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = context.isDark;
     final id = assetId;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (id == null)
-          const ColoredBox(color: Colors.transparent)
-        else
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 500),
-            child: AssetFill(key: ValueKey(id), assetId: id),
-          ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const [0, 0.35, 1],
-              colors: dark
-                  ? [
-                      Colors.black.withValues(alpha: 0.15),
-                      Colors.black.withValues(alpha: 0.45),
-                      Colors.black.withValues(alpha: 0.82),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: 0.05),
-                      Colors.white.withValues(alpha: 0.35),
-                      Colors.white.withValues(alpha: 0.78),
-                    ],
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (id == null)
+            const ColoredBox(color: Colors.transparent)
+          else
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 500),
+              child: AssetFill(key: ValueKey(id), assetId: id),
+            ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, 0.35, 1],
+                colors: dark
+                    ? [
+                        Colors.black.withValues(alpha: 0.15),
+                        Colors.black.withValues(alpha: 0.45),
+                        Colors.black.withValues(alpha: 0.82),
+                      ]
+                    : [
+                        Colors.white.withValues(alpha: 0.05),
+                        Colors.white.withValues(alpha: 0.35),
+                        Colors.white.withValues(alpha: 0.78),
+                      ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

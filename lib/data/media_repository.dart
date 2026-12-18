@@ -53,17 +53,58 @@ class MediaRepository extends ChangeNotifier {
   }
 
   void startWatching() {
+    _readSignature().then((v) => _signature ??= v, onError: (_) {});
     PhotoManager.addChangeCallback(_onChange);
     PhotoManager.startChangeNotify();
   }
 
-  void _onChange(MethodCall call) => refresh();
+  // The phone sends a change notice for many small things (a thumbnail
+  // being cached, a file touched), so check first and reload only when
+  // something visible really changed.
+  void _onChange(MethodCall call) => refresh(onlyIfChanged: true);
+
+  /// What the library looks like now: total items, the newest one, and
+  /// each folder's count. Cheap to read compared with reloading screens.
+  String? _signature;
+
+  Future<String> _readSignature() async {
+    final all = await allOf(RequestType.common);
+    final total = all == null ? 0 : await all.assetCountAsync;
+    final newest = all == null || total == 0
+        ? const <AssetEntity>[]
+        : await all.getAssetListRange(start: 0, end: 1);
+    final parts = <String>['$total', newest.isEmpty ? '' : newest.first.id];
+    for (final folder in await folders()) {
+      parts.add('${folder.id}=${await folder.assetCountAsync}');
+    }
+    return parts.join('|');
+  }
 
   /// Reloads every screen that shows the library, a moment from now so a
   /// burst of changes (a copy of 50 files) reloads only once.
-  void refresh({Duration delay = const Duration(milliseconds: 800)}) {
+  ///
+  /// With [onlyIfChanged] it first compares the library with how it was
+  /// last time and skips the reload when nothing moved.
+  void refresh({
+    Duration delay = const Duration(milliseconds: 800),
+    bool onlyIfChanged = false,
+  }) {
     _debounce?.cancel();
-    _debounce = Timer(delay, () {
+    _debounce = Timer(delay, () async {
+      if (onlyIfChanged) {
+        try {
+          final now = await _readSignature();
+          final same = now == _signature;
+          _signature = now;
+          if (same) return;
+        } catch (_) {
+          // If the check fails, reload to be safe.
+        }
+      } else {
+        unawaited(
+          _readSignature().then((v) => _signature = v, onError: (_) {}),
+        );
+      }
       _entityCache.clear();
       _types.clear();
       revision++;

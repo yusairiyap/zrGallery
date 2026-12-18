@@ -4,7 +4,6 @@ import 'package:photo_manager/photo_manager.dart';
 import '../core/app_theme.dart';
 import '../data/app_settings.dart';
 import '../data/media_repository.dart';
-import 'glass.dart';
 import 'media.dart';
 import 'shimmer.dart';
 
@@ -52,10 +51,112 @@ class _AlbumCardState extends State<AlbumCard> {
     }
   }
 
+  Widget _cover(BuildContext context, String? background, double radius) =>
+      FutureBuilder<(int, AssetEntity?)>(
+        future: _preview,
+        builder: (context, snap) {
+          final first = snap.data?.$2;
+          if (background != null) {
+            return AssetFill(
+              assetId: background,
+              animateVideo: false,
+              size: 600,
+            );
+          }
+          if (first != null) {
+            return SoftImage(image: thumbProvider(first, size: 512));
+          }
+          if (snap.connectionState != ConnectionState.done) {
+            return Shimmer(radius: radius);
+          }
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  context.accent.withValues(alpha: 0.5),
+                  Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.4),
+                ],
+              ),
+            ),
+            child: Center(
+              child: Icon(widget.source.icon, size: 42, color: Colors.white70),
+            ),
+          );
+        },
+      );
+
+  Widget _count(TextStyle style) => FutureBuilder<(int, AssetEntity?)>(
+    future: _preview,
+    builder: (context, snap) =>
+        Text(snap.hasData ? '${snap.data!.$1}' : '', style: style),
+  );
+
   @override
   Widget build(BuildContext context) {
     final settings = AppScope.of(context);
     final background = settings.backgroundFor(widget.source.id);
+    final wallpaperMark = background == null
+        ? null
+        : Icon(
+            Icons.wallpaper_rounded,
+            size: 18,
+            color: Colors.white.withValues(alpha: 0.9),
+            shadows: const [Shadow(blurRadius: 8, color: Colors.black54)],
+          );
+
+    if (settings.flatGrid) {
+      // One UI style: a square cover edge to edge, name and count below.
+      return GestureDetector(
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(child: _cover(context, background, 0)),
+                  if (widget.selected)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: context.accent, width: 3),
+                      ),
+                    ),
+                  if (wallpaperMark != null)
+                    Positioned(right: 8, top: 8, child: wallpaperMark),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+              child: Text(
+                widget.source.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.onGlass,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 1, 10, 0),
+              child: _count(
+                TextStyle(color: context.onGlassMuted, fontSize: 12.5),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Glass style: a rounded card with the name on a soft dark fade. The
+    // label used to be frosted glass, but one blur per card made scrolling
+    // the album list heavy, so it is now a plain gradient.
     return GestureDetector(
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
@@ -70,111 +171,65 @@ class _AlbumCardState extends State<AlbumCard> {
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(
-                alpha: context.isDark ? 0.4 : 0.12,
+                alpha: context.isDark ? 0.28 : 0.08,
               ),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
+              blurRadius: 10,
+              offset: const Offset(0, 5),
             ),
           ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
-          child: FutureBuilder<(int, AssetEntity?)>(
-            future: _preview,
-            builder: (context, snap) {
-              final (count, first) = snap.data ?? (0, null);
-              Widget cover;
-              if (background != null) {
-                cover = AssetFill(
-                  assetId: background,
-                  animateVideo: false,
-                  size: 600,
-                );
-              } else if (first != null) {
-                cover = SoftImage(
-                  image: thumbProvider(first, size: 600),
-                  radius: 24,
-                );
-              } else if (snap.connectionState != ConnectionState.done) {
-                cover = const Shimmer(radius: 24);
-              } else {
-                cover = DecoratedBox(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(child: _cover(context, background, 24)),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 86,
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [
-                        context.accent.withValues(alpha: 0.5),
-                        Theme.of(context).colorScheme.tertiary
-                            .withValues(alpha: 0.4),
-                      ],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x00000000), Color(0xB3000000)],
                     ),
                   ),
-                  child: Center(
-                    child: Icon(
-                      widget.source.icon,
-                      size: 42,
-                      color: Colors.white70,
-                    ),
-                  ),
-                );
-              }
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  cover,
-                  Positioned(
-                    left: 8,
-                    right: 8,
-                    bottom: 8,
-                    child: Glass(
-                      radius: 18,
-                      blur: 16,
-                      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-                      child: Row(
-                        children: [
-                          Icon(
-                            widget.source.icon,
-                            size: 18,
-                            color: context.onGlass,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              widget.source.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: context.onGlass,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '$count',
-                            style: TextStyle(
-                              color: context.onGlassMuted,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 12,
+                child: Row(
+                  children: [
+                    Icon(widget.source.icon, size: 17, color: Colors.white),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.source.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  if (background != null)
-                    Positioned(
-                      right: 10,
-                      top: 10,
-                      child: Icon(
-                        Icons.wallpaper_rounded,
-                        size: 18,
-                        color: Colors.white.withValues(alpha: 0.9),
-                        shadows: const [
-                          Shadow(blurRadius: 8, color: Colors.black54),
-                        ],
+                    _count(
+                      const TextStyle(
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                ],
-              );
-            },
+                  ],
+                ),
+              ),
+              if (wallpaperMark != null)
+                Positioned(right: 10, top: 10, child: wallpaperMark),
+            ],
           ),
         ),
       ),
@@ -210,7 +265,6 @@ class PageTitle extends StatelessWidget {
           final narrow = box.maxWidth < 140 + actions.length * 52;
           final tiny = box.maxWidth < 220;
           return Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: Column(
@@ -239,8 +293,12 @@ class PageTitle extends StatelessWidget {
                   ],
                 ),
               ),
+              // Sized to the buttons and pinned to the right edge. (A
+              // Flexible here took half the row and left the buttons
+              // floating in the middle of the screen.)
               if (actions.isNotEmpty)
-                Flexible(
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.bottomRight,

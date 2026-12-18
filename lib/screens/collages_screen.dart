@@ -149,9 +149,9 @@ class _CollagesScreenState extends State<CollagesScreen> {
                         ),
                         const SizedBox(height: 12),
                         const Text(
-                          'Live collages play photos and videos together. '
-                          'Drag the handles to resize, long-press a tile to swap it, '
-                          'and save layouts you like here.',
+                          'Photos and videos play side by side in a collage. '
+                          'Drag the lines between tiles to resize them. '
+                          'Layouts you save show up here.',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 16),

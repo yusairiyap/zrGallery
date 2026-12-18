@@ -1,7 +1,7 @@
 # zrGallery
 
-A customizable photo and video gallery for Android, written in Flutter, with a
-glass look in both light and dark mode and a floating glass navigation bar.
+A photo and video gallery for Android, written in Flutter. It has a frosted
+glass look in light and dark mode and a floating navigation bar.
 
 ## Features
 
@@ -9,20 +9,23 @@ glass look in both light and dark mode and a floating glass navigation bar.
 | --- | --- |
 | Folder backgrounds | Any folder can use one of its photos or videos as a live background. The folder's accent colour is taken from that background. |
 | Tablet view | At 720 dp and wider the floating nav becomes a side rail. At 980 dp and wider, Albums shows the list and the open album side by side, and the line between them can be dragged to resize. |
-| Pan and zoom | Pinch, drag and double-tap zoom on photos and on videos. |
+| Pan, zoom and rotate | Pinch, drag and double-tap zoom on photos and videos. Twist with two fingers to turn the picture; it settles on the nearest quarter turn and resets when you leave. Nothing is saved to the file. |
 | Live collage | Select several items, then open them as a live collage. It fills the screen edge to edge, and the bars fade away after 3 idle seconds. Pick a ready-made layout (lines, one big tile, grids, mosaics), drag the dividers to resize, long-press and drop to swap tiles, zoom inside a tile, add or remove items, shuffle, rotate, and pick aspect ratio, background, spacing and corners. |
 | Custom albums | Make albums inside zrGallery, add items from any folder or from the viewer, move or remove them, and hold and drag to arrange the order. Albums only list items, so no files are moved. |
 | Hide from list | Long-press any album or folder to hide it from the Albums tab. Settings > Hidden albums shows it again. |
 | Collage presets and export | Save a collage as a preset (Collages tab), group presets in folders, and export a collage as a PNG to `Pictures/zrGallery`. Video tiles are exported as their cover frame. |
 | Smart albums | Recent, Videos, Screenshots and Favorites. |
 | Viewer | Title first, then date, time, size and length with icons. A floating timeline strip jumps to any item. Swipe down to close. |
-| Smooth motion | Predictive back on Android 14+, animated tab switches, shimmer placeholders while thumbnails load, high refresh rate (90/120 Hz) where the screen supports it. |
+| Files | Move, copy and delete the real files between folders. Deleted files go to the phone's trash. |
+| Smooth motion | Predictive back on Android 14+, animated tab switches, calm placeholders while thumbnails load, and 90/120 Hz where the screen supports it. |
 | Backup and restore | Settings > Backup saves albums, collages, backgrounds, favourites, vault list and settings to a JSON file. Restore finds each photo again by name, size and date, so it works on a new phone too. |
-| Video player | Swipe left or right to seek, swipe up or down on the right for volume and on the left for brightness, double-tap the sides to jump 10 seconds, speed from 0.25x to 3x, loop. |
+| Video player | A slim bar with a strip of live frame previews instead of a plain seek bar. Swipe sideways for the next or previous file (or to seek, in Settings), swipe up or down for volume and brightness or to close, double-tap the sides to jump 10 seconds, speed from 0.25x to 3x, loop, and save the current frame as a photo. |
 | Hidden vault | Hide items or whole folders behind the fingerprint or device lock. The vault locks again when the app goes to the background. |
-| Slideshow | Crossfades with an optional Ken Burns pan, plays videos to the end, and can loop a song from the device. |
-| Grid | Switch between a uniform grid and a masonry grid, and choose the column count. |
-| Theme | System, light or dark. |
+| Slideshow | Crossfades with an optional slow zoom, plays videos to the end, and can loop a song from the device. |
+| Grid | Rounded tiles with small gaps, or edge to edge squares with no gaps like Samsung's gallery. Uniform or masonry, 1 to 8 per row, and pinch an album to change it. |
+| Theme | System, light or dark, an accent colour (presets or your own), and an app background (gradient, colour, or your own photo or video). |
+| Settings | Grouped into Look, Grid and albums, Videos, Slideshow, Backup and restore, Privacy and About. Tablets show the groups and the chosen page side by side. |
+| Version | Settings > About shows the short commit hash the APK was built from, and the Actions run number. |
 
 The vault hides items inside zrGallery only. The files stay where they are and
 are not encrypted, so other gallery apps can still see them.
@@ -36,6 +39,7 @@ lib/
     app_theme.dart          Light and dark Material 3 themes, GlassColors helpers
     layout.dart             Phone / tablet / wide breakpoints and grid columns
     platform.dart           Keep-screen-on channel, duration formatting
+    build_info.dart         Commit hash and run number stamped in by the build
   data/
     app_settings.dart       AppSettings (ChangeNotifier, saved with shared_preferences) and AppScope
     media_repository.dart   MediaRepository over photo_manager, AlbumSource for folders, smart and custom albums
@@ -48,7 +52,8 @@ lib/
     glass.dart              Glass panel, glass icon button, coloured backdrop, toast
     glass_nav.dart          Floating glass navigation (bottom bar or side rail)
     sheets.dart             Glass action sheets, name prompt, album picker
-    shimmer.dart            Loading shimmer and soft fade-in images
+    shimmer.dart            Loading placeholders and fade-in images
+    view_rotation.dart      Two-finger rotate for the viewers
     media.dart              Thumbnails, grid tiles, looping video, folder background and accent
     album_card.dart         Folder and smart-album cards
     zoom_image.dart         Pan and zoom image with double-tap zoom
@@ -79,7 +84,9 @@ the device's media store through `photo_manager`, so nothing is copied or upload
 The build copies the pc-ify recipe. Only the Android files we change are in the
 repository. On the runner, `flutter create` fills in the rest (Gradle wrapper and
 so on), then the workflow runs `flutter analyze`, `flutter test`, and
-`flutter build apk --release --split-per-abi`.
+`flutter build apk --release --split-per-abi`. The build passes the short commit
+hash and the run number in with `--dart-define`, and uses the run number as the
+Android version code so each build installs over the last.
 
 The workflow (`.github/workflows/build-apk.yml`) runs on every pull request, on
 pushes to `main`, and by hand from the Actions tab ("Run workflow").

@@ -24,23 +24,23 @@ class SmartAlbumsScreen extends StatelessWidget {
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        final columns = cardColumns(box.maxWidth);
+        final flat = settings.flatGrid;
+        final columns = albumColumns(box.maxWidth, flat: flat);
         return CustomScrollView(
           slivers: [
             const SliverToBoxAdapter(
-              child: PageTitle(
-                title: 'Smart albums',
-                subtitle: 'Sorted for you, newest first',
-              ),
+              child: PageTitle(title: 'Smart albums', subtitle: 'Newest first'),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, navClearance(context)),
+              padding: albumGridPadding(
+                flat: flat,
+                bottom: navClearance(context),
+              ),
               sliver: SliverGrid.builder(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.82,
+                gridDelegate: albumGridDelegate(
+                  flat: flat,
+                  columns: columns,
+                  width: box.maxWidth,
                 ),
                 itemCount: albums.length,
                 itemBuilder: (context, i) => AlbumCard(

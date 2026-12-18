@@ -27,3 +27,40 @@ int gridColumnsFor(int preferred, double width) {
 /// window, otherwise as many as fit at about [cardWidth] each.
 int cardColumns(double width, {double cardWidth = 190}) =>
     width < 320 ? 1 : (width / cardWidth).floor().clamp(2, 6);
+
+/// Columns for album cards in the chosen grid style. The flat (One UI)
+/// style shows smaller square covers, so more of them fit in a row.
+int albumColumns(double width, {required bool flat}) => flat
+    ? (width < 240 ? 1 : (width / 115).floor().clamp(2, 10))
+    : cardColumns(width);
+
+/// Height of the name and count under a flat album cover.
+const double flatAlbumLabelHeight = 52;
+
+/// Grid layout for album cards. Glass cards keep their rounded shape and
+/// gaps; flat ones sit edge to edge with the name and count under each.
+SliverGridDelegate albumGridDelegate({
+  required bool flat,
+  required int columns,
+  required double width,
+  double aspect = 0.82,
+}) {
+  if (flat) {
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columns,
+      mainAxisSpacing: 6,
+      crossAxisSpacing: 0,
+      mainAxisExtent: width / columns + flatAlbumLabelHeight,
+    );
+  }
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    mainAxisSpacing: 14,
+    crossAxisSpacing: 14,
+    childAspectRatio: aspect,
+  );
+}
+
+/// Side padding around album grids: none for the flat style.
+EdgeInsets albumGridPadding({required bool flat, double bottom = 18}) =>
+    EdgeInsets.fromLTRB(flat ? 0 : 16, 0, flat ? 0 : 16, bottom);

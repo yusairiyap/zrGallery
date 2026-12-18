@@ -433,7 +433,17 @@ class _AlbumScreenState extends State<AlbumScreen> {
       builder: (context, box) {
         final columns = context.gridColumns(settings.columns, box.maxWidth);
         final masonry = settings.masonry;
-        final cell = (box.maxWidth / columns).clamp(60.0, 400.0);
+        final flat = settings.flatGrid;
+        final sidePad = flat ? 0.0 : (masonry ? 10.0 : 6.0);
+        final gap = flat ? 0.0 : 4.0;
+        final cell = ((box.maxWidth - sidePad * 2) / columns).clamp(
+          60.0,
+          400.0,
+        );
+        final thumb = thumbSizeFor(
+          cell,
+          MediaQuery.devicePixelRatioOf(context),
+        );
         Widget tile(int i) {
           final asset = visible[i];
           final plain = AssetTile(
@@ -441,7 +451,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
             keepShape: masonry,
             selecting: _selecting,
             selected: _selected.contains(asset.id),
-            radius: 12,
+            radius: flat ? 0 : 12,
+            thumbSize: thumb,
             onTap: _arranging
                 ? null
                 : () => _selecting ? _toggle(asset) : _openViewer(visible, i),
@@ -464,7 +475,6 @@ class _AlbumScreenState extends State<AlbumScreen> {
           );
         }
 
-        final gap = 4.0;
         Widget holdToPeek(Widget child) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onLongPressStart: (_) => _setPeek(true),
@@ -511,12 +521,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
               ),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                masonry ? 10 : 6,
-                0,
-                masonry ? 10 : 6,
-                0,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: sidePad),
               sliver: _loading && visible.isEmpty
                   ? SliverGrid.builder(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -525,7 +530,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
                         crossAxisSpacing: gap,
                       ),
                       itemCount: columns * 6,
-                      itemBuilder: (context, i) => const Shimmer(radius: 12),
+                      itemBuilder: (context, i) =>
+                          Shimmer(radius: flat ? 0 : 12),
                     )
                   : masonry
                   ? SliverMasonryGrid.count(

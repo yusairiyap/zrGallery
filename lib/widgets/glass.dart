@@ -148,8 +148,11 @@ class GlassIconButton extends StatelessWidget {
 class AppBackdrop extends StatelessWidget {
   const AppBackdrop({super.key});
 
+  // Kept on its own layer so scrolling the grid on top never repaints it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => RepaintBoundary(child: _build(context));
+
+  Widget _build(BuildContext context) {
     final dark = context.isDark;
     final scheme = Theme.of(context).colorScheme;
     final choice = AppScope.of(context).appBackground;

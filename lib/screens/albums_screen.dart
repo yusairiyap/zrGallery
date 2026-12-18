@@ -201,17 +201,23 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
       ),
     );
 
-    Widget grid(List<Widget> cards, int columns, {double bottom = 18}) =>
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, bottom),
-          sliver: SliverGrid.count(
-            crossAxisCount: columns,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 14,
-            childAspectRatio: 0.82,
-            children: cards,
-          ),
-        );
+    final flat = settings.flatGrid;
+    Widget grid(
+      List<Widget> cards,
+      int columns,
+      double width, {
+      double bottom = 18,
+    }) => SliverPadding(
+      padding: albumGridPadding(flat: flat, bottom: bottom),
+      sliver: SliverGrid(
+        gridDelegate: albumGridDelegate(
+          flat: flat,
+          columns: columns,
+          width: width,
+        ),
+        delegate: SliverChildListDelegate(cards),
+      ),
+    );
 
     // Press and hold a card to pick it up, then drag it over another card
     // in the same section to reorder. Letting go without moving opens the
@@ -250,13 +256,18 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
               top: 10,
               left: 10,
               child: IgnorePointer(
-                child: Glass(
-                  shape: BoxShape.circle,
-                  padding: EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.push_pin_rounded,
-                    size: 15,
-                    color: Colors.white,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(0x73000000),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.push_pin_rounded,
+                      size: 15,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -267,7 +278,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
 
     final list = LayoutBuilder(
       builder: (context, box) {
-        final columns = cardColumns(box.maxWidth);
+        final columns = albumColumns(box.maxWidth, flat: flat);
         return CustomScrollView(
           key: _edge.viewKey,
           controller: _scroll,
@@ -288,11 +299,12 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
                       context.isDark ? ThemeMode.light : ThemeMode.dark,
                     ),
                   ),
-                  GlassIconButton(
-                    icon: Icons.lock_rounded,
-                    tooltip: 'Vault',
-                    onPressed: () => VaultScreen.open(context),
-                  ),
+                  if (settings.showVaultButton)
+                    GlassIconButton(
+                      icon: Icons.lock_rounded,
+                      tooltip: 'Vault',
+                      onPressed: () => VaultScreen.open(context),
+                    ),
                 ],
               ),
             ),
@@ -305,21 +317,27 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
                 onPressed: _newAlbum,
               ),
             ),
-            grid([
-              for (final a in mine) card(a, inMine: true),
-              _NewAlbumCard(onTap: _newAlbum),
-            ], columns),
+            grid(
+              [
+                for (final a in mine) card(a, inMine: true),
+                _NewAlbumCard(onTap: _newAlbum),
+              ],
+              columns,
+              box.maxWidth,
+            ),
             section('Folders'),
             if (_folders == null)
               grid(
                 [for (var i = 0; i < columns * 2; i++) const _LoadingCard()],
                 columns,
+                box.maxWidth,
                 bottom: navClearance(context),
               )
             else
               grid(
                 [for (final a in folders) card(a, inMine: false)],
                 columns,
+                box.maxWidth,
                 bottom: navClearance(context),
               ),
           ],
@@ -564,6 +582,34 @@ class _NewAlbumCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AppScope.of(context).flatGrid) {
+      return GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: ColoredBox(
+                color: placeholderColor(context),
+                child: Icon(Icons.add_rounded, size: 36, color: context.accent),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+              child: Text(
+                'New album',
+                style: TextStyle(
+                  color: context.onGlass,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return GestureDetector(
       onTap: onTap,
       child: Glass(
@@ -597,5 +643,10 @@ class _LoadingCard extends StatelessWidget {
   const _LoadingCard();
 
   @override
-  Widget build(BuildContext context) => const Shimmer(radius: 26);
+  Widget build(BuildContext context) => AppScope.of(context).flatGrid
+      ? const Align(
+          alignment: Alignment.topCenter,
+          child: AspectRatio(aspectRatio: 1, child: Shimmer(radius: 0)),
+        )
+      : const Shimmer(radius: 26);
 }
