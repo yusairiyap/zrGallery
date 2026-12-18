@@ -88,6 +88,5 @@ private class ThumbFetcher(private val data: Thumb, private val options: Options
 }
 
 private class ThumbKeyer : Keyer<Thumb> {
-    override fun key(data: Thumb, options: Options) =
-        "thumb:${data.item.id}:${data.px}:${data.item.modifiedSec}"
+    override fun key(data: Thumb, options: Options) = com.zr.zr_gallery.ui.common.thumbKey(data.item, data.px)
 }

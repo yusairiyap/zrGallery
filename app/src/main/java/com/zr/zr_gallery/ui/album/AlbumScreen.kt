@@ -122,6 +122,7 @@ import com.zr.zr_gallery.ui.theme.AccentScope
 import com.zr.zr_gallery.ui.theme.Ink
 import com.zr.zr_gallery.ui.theme.gridColumnsFor
 import kotlinx.coroutines.launch
+import com.zr.zr_gallery.ui.viewer.useAs
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -165,6 +166,7 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
 
     fun toggle(item: MediaItem) { if (!selected.remove(item.key)) selected.add(item.key) }
     fun selectedItems() = visible.filter { it.key in selected }
+    val context = androidx.compose.ui.platform.LocalContext.current
     fun openViewer(i: Int) = nav.push(Route.Viewer(visible, i, source, inVault))
     val setPeek: (Boolean) -> Unit = { v ->
         if (!(v && (selecting || arranging)) && peek != v) {
@@ -288,8 +290,9 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                         add { ActionButton(Icons.Rounded.Delete, "Delete") {
                             scope.launch { if (deleteFiles(overlays, selectedItems()).isNotEmpty()) selected.clear() }
                         } }
-                        if (selected.size == 1) add { ActionButton(Icons.Rounded.Wallpaper, "Background") {
-                            settings.setBackground(source.id, selected.first()); selected.clear()
+                        if (selected.size == 1) add { ActionButton(Icons.Rounded.Wallpaper, "Use as") {
+                            val item = selectedItems().firstOrNull() ?: return@ActionButton
+                            scope.launch { useAs(context, overlays, settings, item, source); selected.clear() }
                         } }
                         add { ActionButton(if (inVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, if (inVault) "Unhide" else "Hide") {
                             settings.setAssetsHidden(selectedItems().map { it.key }, !inVault)

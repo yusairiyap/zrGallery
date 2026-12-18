@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -82,6 +83,9 @@ fun rememberLibrary(): Library {
 }
 
 /** Thumbnail sizes come in a few steps so the cache can reuse them. */
+/** The memory cache key a [Thumb] of [item] at [px] is stored under. */
+fun thumbKey(item: MediaItem, px: Int) = "thumb:${item.id}:$px:${item.modifiedSec}"
+
 fun thumbSizeFor(px: Int): Int = when {
     px <= 128 -> 128
     px <= 192 -> 192
@@ -100,7 +104,17 @@ fun ThumbImage(
 ) {
     val ctx = LocalContext.current
     val request = remember(item.key, px) {
-        ImageRequest.Builder(ctx).data(Thumb(item, px)).crossfade(100).build()
+        // Show a smaller copy that is already in memory (from the grid the
+        // item was tapped in) while this size loads, so nothing blinks empty.
+        val cache = coil.Coil.imageLoader(ctx).memoryCache
+        val ready = cache?.get(coil.memory.MemoryCache.Key(thumbKey(item, px))) != null
+        val stand = if (ready) null else listOf(512, 384, 256, 192, 128).filter { it != px }
+            .map { thumbKey(item, it) }
+            .firstOrNull { cache?.get(coil.memory.MemoryCache.Key(it)) != null }
+        ImageRequest.Builder(ctx).data(Thumb(item, px))
+            .placeholderMemoryCacheKey(stand)
+            .crossfade(if (ready || stand != null) 0 else 100)
+            .build()
     }
     AsyncImage(
         model = request,
@@ -118,7 +132,7 @@ fun FullImage(item: MediaItem, modifier: Modifier = Modifier, maxPx: Int = 2560,
         ImageRequest.Builder(ctx)
             .data(item.uri)
             .size(maxPx)
-            .placeholderMemoryCacheKey("thumb:${item.id}:512:${item.modifiedSec}")
+            .placeholderMemoryCacheKey(thumbKey(item, 512))
             .crossfade(false)
             .build()
     }
@@ -230,6 +244,9 @@ fun VideoSurface(player: Player, modifier: Modifier = Modifier, crop: Boolean = 
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
+    val shown by androidx.compose.animation.core.animateFloatAsState(
+        if (drawn || fallback == null) 1f else 0.02f, androidx.compose.animation.core.tween(200), label = "frame",
+    )
     BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val vw = video.width * video.pixelWidthHeightRatio
         val vh = video.height.toFloat()
@@ -239,13 +256,17 @@ fun VideoSurface(player: Player, modifier: Modifier = Modifier, crop: Boolean = 
         val boxRatio = bw / bh.coerceAtLeast(1f)
         val (w, h) = if ((ratio > boxRatio) == crop) bh * ratio to bh else bw to bw / ratio
         val d = LocalDensity.current
+        // The still sits under the video until the video has faded in.
+        if (shown < 1f && fallback != null) ThumbImage(fallback, 512, Modifier.fillMaxSize(), if (crop) ContentScale.Crop else ContentScale.Fit)
         AndroidView(
             factory = { c -> TextureView(c).also { player.setVideoTextureView(it) } },
             update = { player.setVideoTextureView(it) },
             onRelease = { player.clearVideoTextureView(it) },
-            modifier = with(d) { Modifier.requiredSize(w.toDp(), h.toDp()) },
+            // Fades in over the still once the first frame is drawn, so the
+            // switch from thumbnail to video is soft. Never fully clear, so
+            // the surface is still created and drawn.
+            modifier = with(d) { Modifier.requiredSize(w.toDp(), h.toDp()) }.graphicsLayer { alpha = shown },
         )
-        if (!drawn && fallback != null) ThumbImage(fallback, 512, Modifier.fillMaxSize(), if (crop) ContentScale.Crop else ContentScale.Fit)
     }
 }
 

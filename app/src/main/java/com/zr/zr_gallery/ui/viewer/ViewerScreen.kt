@@ -234,8 +234,8 @@ fun ViewerScreen(route: Route.Viewer) {
                         add(MenuEntry.Item(Icons.Rounded.Info, "Details") {
                             scope.launch { overlays.sheet<Unit> { DetailsSheet(current) } }
                         })
-                        if (source != null) add(MenuEntry.Item(Icons.Rounded.Wallpaper, "Use as album background") {
-                            settings.setBackground(source.id, current.key); overlays.toast("Set as album background")
+                        if (canUseAs(current, source)) add(MenuEntry.Item(Icons.Rounded.Wallpaper, "Use as") {
+                            scope.launch { useAs(ctx, overlays, settings, current, source) }
                         })
                         if (!route.inVault) add(MenuEntry.Item(Icons.Rounded.PhotoAlbum, "Add to album") {
                             scope.launch {

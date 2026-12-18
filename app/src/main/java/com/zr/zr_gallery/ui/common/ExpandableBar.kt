@@ -1,6 +1,5 @@
 package com.zr.zr_gallery.ui.common
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -60,14 +59,25 @@ fun ExpandableBar(
         }
         val first = items.take(perRow - 1)
         val rest = items.drop(perRow - 1)
-        Column(
-            Modifier.animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (open) {
-                rest.chunked(perRow).forEach { row ->
-                    Row(Modifier.width(itemWidth * perRow), horizontalArrangement = Arrangement.Center) { row.forEach { slot(it) } }
-                    Spacer(Modifier.height(2.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Only the extra rows grow in, from the bottom up; the row that
+            // is already showing stays put.
+            androidx.compose.animation.AnimatedVisibility(
+                open,
+                enter = androidx.compose.animation.expandVertically(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                    expandFrom = Alignment.Bottom,
+                ) + androidx.compose.animation.fadeIn(tween(220, delayMillis = 60)),
+                exit = androidx.compose.animation.shrinkVertically(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                    shrinkTowards = Alignment.Bottom,
+                ) + androidx.compose.animation.fadeOut(tween(140)),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    rest.chunked(perRow).forEach { row ->
+                        Row(Modifier.width(itemWidth * perRow), horizontalArrangement = Arrangement.Center) { row.forEach { slot(it) } }
+                        Spacer(Modifier.height(2.dp))
+                    }
                 }
             }
             Row {

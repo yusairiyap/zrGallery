@@ -101,9 +101,10 @@ fun SmartTab() {
                 }
             }
             for ((g, albums) in shown) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "h-${g.title}") { SectionHeader(g.title, Modifier.holdToPeek(setPeek)) }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "h-${g.title}") { SectionHeader(g.title, Modifier.animateItem().holdToPeek(setPeek)) }
                 items(albums, key = { it.id }) { a ->
-                    AlbumCard(a, Modifier.aspectRatio(0.82f), onClick = { nav.push(Route.Album(a)) })
+                    // Cards glide to their new places when a pinch changes the columns, as on the Albums tab.
+                    AlbumCard(a, Modifier.animateItem().aspectRatio(0.82f), onClick = { nav.push(Route.Album(a)) })
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "end") {
