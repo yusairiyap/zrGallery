@@ -93,6 +93,7 @@ private fun dateText(context: android.content.Context, ms: Long): String {
     return DateFormat.getMediumDateFormat(context).format(d) + ", " + DateFormat.getTimeFormat(context).format(d)
 }
 
+@Suppress("DEPRECATION")
 private fun readExtra(context: android.content.Context, item: MediaItem): Extra {
     if (item.isVideo) {
         val r = MediaMetadataRetriever()
@@ -122,7 +123,7 @@ private fun readExtra(context: android.content.Context, item: MediaItem): Extra 
         exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 }?.let {
             add(if (it >= 1) "%.1f s".format(it) else "1/%.0f s".format(1 / it))
         }
-        exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 }?.let { add("ISO $it") }
+        exif.getAttributeInt(ExifInterface.TAG_ISO_SPEED_RATINGS, 0).takeIf { it > 0 }?.let { add("ISO $it") }
         exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, 0.0).takeIf { it > 0 }?.let { add("%.1f mm".format(it)) }
     }.joinToString("  ·  ").ifEmpty { null }
     return Extra(camera = camera, shot = shot)

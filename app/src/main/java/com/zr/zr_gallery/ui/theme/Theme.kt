@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -139,6 +140,7 @@ fun AccentScope(accent: Color?, content: @Composable () -> Unit) {
 }
 
 /** A font picked in Settings > Look. [res] 0 is a font built into the phone. */
+@OptIn(ExperimentalTextApi::class)
 class AppFont(val id: String, val name: String, val res: Int = 0, val system: FontFamily? = null) {
     val family: FontFamily? by lazy {
         if (res == 0) system else FontFamily(
