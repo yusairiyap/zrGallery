@@ -9,6 +9,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -119,7 +120,13 @@ fun ZrTheme(settings: AppSettings, accent: Color? = null, content: @Composable (
     val seed = accent ?: settings.accentColor?.let { Color(it.toInt()) } ?: Seed
     val scheme = remember(seed, dark) { schemeFor(seed, dark) }
     val base = LocalDensity.current
-    val scale = settings.uiScale
+    // Glides to a new interface size instead of jumping, so the whole app
+    // grows or shrinks smoothly when the size is changed in Settings.
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        settings.uiScale,
+        androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "ui size",
+    )
     val density = remember(base, scale) { Density(base.density * scale, base.fontScale) }
     val type = remember(settings.font) { appType(fontById(settings.font).family) }
     CompositionLocalProvider(LocalDark provides dark, LocalDensity provides density) {

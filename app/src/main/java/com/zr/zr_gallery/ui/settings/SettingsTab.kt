@@ -1,5 +1,6 @@
 package com.zr.zr_gallery.ui.settings
 
+import com.zr.zr_gallery.ui.common.softScrollEdges
 import android.Manifest
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
@@ -174,7 +175,7 @@ private fun categories(s: AppSettings) = listOf(
     Category("look", "Look", Icons.Rounded.Palette, Color(0xFF8E7CFF),
         "${themeLabel(s.themeMode)} · ${sizeLabels[s.uiSize]} · ${backgroundLabel(s.appBackground)}"),
     Category("grid", "Grid and albums", Icons.Rounded.GridView, Color(0xFF2FB7A8),
-        "${if (s.flatGrid) "Edge to edge" else "Rounded"} · ${s.columns} per row"),
+        "${if (s.flatGrid) "Edge to edge" else "Rounded"} · ${if (s.masonry) "Masonry" else "Squares"}"),
     Category("videos", "Videos", Icons.Rounded.SmartDisplay, Color(0xFFFF7A59),
         if (s.videoSwipeCloses) "Swipe down to close" else "Swipe for volume"),
     Category("slideshow", "Slideshow", Icons.Rounded.Slideshow, Color(0xFFF2B33D),
@@ -196,7 +197,12 @@ fun SettingsTab() {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
         val list: @Composable (Modifier) -> Unit = { mod ->
-            LazyColumn(mod, contentPadding = PaddingValues(bottom = navClearance())) {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(
+                mod.softScrollEdges(listState, statusTop() + 40.dp, navClearance()),
+                listState,
+                contentPadding = PaddingValues(bottom = navClearance()),
+            ) {
                 item { PageTitle("Settings", modifier = Modifier.padding(horizontal = 12.dp)) }
                 item {
                     Glass(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), strong = true) {
@@ -230,8 +236,9 @@ fun SettingsTab() {
                     label = "settings group",
                 ) { id ->
                     val current = cats.firstOrNull { it.id == id } ?: cats.first()
+                    val paneScroll = rememberScrollState()
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        Modifier.fillMaxSize().softScrollEdges(paneScroll, statusTop() + 40.dp, navClearance()).verticalScroll(paneScroll)
                             .padding(start = 8.dp, end = 20.dp, top = statusTop() + 30.dp, bottom = navClearance()),
                     ) {
                         Text(
@@ -268,8 +275,9 @@ fun SettingsPageScreen(category: String) {
             }
         },
     ) {
+        val pageScroll = rememberScrollState()
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().softScrollEdges(pageScroll, statusTop() + 72.dp, 48.dp).verticalScroll(pageScroll)
                 // Same side gap as the main Settings list, so the cards line up.
                 .padding(start = 12.dp, end = 12.dp, top = statusTop() + 72.dp)
                 .navigationBarsPadding().padding(bottom = 24.dp),
@@ -677,7 +685,6 @@ private fun GridItems() {
     val orderAnchor = rememberAnchor()
     GridStylePicker()
     SwitchRow(Icons.Rounded.Dashboard, "Masonry grid", "Keep each photo's shape instead of squares", s.masonry, s::setMasonry)
-    SliderRow(Icons.Rounded.GridOn, "Photos per row: ${s.columns}", s.columns.toFloat(), 1f..8f, 6) { s.setColumns(it.roundToInt()) }
     SettingRow(
         Icons.Rounded.SwapVert, "Order",
         "Albums: ${albumSortLabels[s.albumSort]} · Items: ${itemSortLabels[s.itemSort]}",
@@ -735,8 +742,9 @@ private fun HiddenAlbumsSheet() {
 private fun GridStylePicker() {
     val s = app.settings
     androidx.compose.foundation.layout.Row(
-        // Both cards take the height of the taller one.
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp).widthIn(max = 420.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        // Fixed-size previews and a two-line hint keep both cards the same
+        // compact height, whatever the screen width.
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp).widthIn(max = 420.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         for ((value, label, hint) in listOf(
@@ -745,16 +753,16 @@ private fun GridStylePicker() {
         )) {
             val on = s.gridStyle == value
             Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
+                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
                     .background(if (on) Ink.accent.copy(alpha = 0.14f) else Color.Transparent)
                     .border(if (on) 2.dp else 1.dp, if (on) Ink.accent else Ink.muted.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
                     .clickable { s.setGridStyle(value) }.padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GridPreview(flat = value == "flat", Modifier.widthIn(max = 96.dp).fillMaxWidth().aspectRatio(1f))
+                GridPreview(flat = value == "flat", Modifier.size(72.dp))
                 Spacer(Modifier.height(8.dp))
                 Text(label, color = Ink.onGlass, fontWeight = FontWeight.Bold)
-                Text(hint, color = Ink.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text(hint, color = Ink.muted, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, minLines = 2, maxLines = 2)
             }
         }
     }

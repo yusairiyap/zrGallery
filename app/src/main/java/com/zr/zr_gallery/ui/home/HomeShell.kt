@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.zr.zr_gallery.ui.collage.CollagesTab
 import com.zr.zr_gallery.ui.common.GlassNav
@@ -61,22 +62,60 @@ fun HomeShell() {
     // Tabs opened at least once stay composed, so switching back is instant.
     val opened = remember { mutableSetOf(0) }
     opened += index
+    // The nav bar slides away while scrolling down and comes back on any
+    // scroll up or at the top, like One UI's gallery.
+    var navHidden by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val hide by androidx.compose.animation.core.animateFloatAsState(
+        if (navHidden) 1f else 0f, tween(320, easing = easeOut), label = "nav hide",
+    )
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scrollWatch = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var travel = 0f
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                val dy = consumed.y
+                // Pulled past the top: always show.
+                if (available.y > 0.5f) { navHidden = false; travel = 0f; return androidx.compose.ui.geometry.Offset.Zero }
+                if (dy == 0f) return androidx.compose.ui.geometry.Offset.Zero
+                if ((dy < 0) != (travel < 0)) travel = 0f
+                travel += dy
+                val step = with(density) { 24.dp.toPx() }
+                if (travel < -step) navHidden = true else if (travel > step) navHidden = false
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
 
     GlassScreen(
         bars = {
             val nav = @Composable { m: Modifier ->
                 GlassNav(tabs, index, vertical = tablet, modifier = m, onChange = { i ->
                     if (i != index) {
+                        navHidden = false
                         previous = index; index = i
                         scope.launch { anim.snapTo(0f); anim.animateTo(1f, tween(380, easing = easeOut)) }
                     }
                 })
             }
-            if (tablet) nav(Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 14.dp))
-            else nav(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 14.dp))
+            val slide = Modifier.graphicsLayer {
+                val h = hide
+                if (tablet) translationX = -(size.width + 40.dp.toPx()) * h
+                else translationY = (size.height + 60.dp.toPx()) * h
+                alpha = 1f - h * 0.6f
+            }
+            if (tablet) nav(Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 14.dp).then(slide))
+            else nav(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 14.dp).then(slide))
         },
     ) {
-        Box(Modifier.fillMaxSize().padding(start = if (tablet) 108.dp else 0.dp)) {
+        Box(
+            Modifier.fillMaxSize()
+                .nestedScroll(scrollWatch)
+                .padding(start = if (tablet) 108.dp else 0.dp),
+        ) {
             val t = anim.value
             val dir = if (index >= previous) 1f else -1f
             for (i in tabs.indices) {

@@ -37,6 +37,8 @@ class AppSettings(context: Context) {
     var columns by mutableStateOf(3); private set
     /** Album card columns. 0 picks from the screen width. */
     var albumColumns by mutableStateOf(0); private set
+    /** Card columns on the Smart tab, kept apart from the Albums tab. 0 picks from the screen width. */
+    var smartColumns by mutableStateOf(0); private set
     var itemSort by mutableStateOf("newest"); private set
     var albumSort by mutableStateOf("custom"); private set
     var collageSort by mutableStateOf("newest"); private set
@@ -113,6 +115,7 @@ class AppSettings(context: Context) {
         showVaultButton = bool("showVaultButton", false)
         columns = int("columns", 3).coerceIn(1, 8)
         albumColumns = int("albumColumns", 0).coerceIn(0, 10)
+        smartColumns = int("smartColumns", 0).coerceIn(0, 10)
         itemSort = pick(string("itemSort"), itemSorts, "newest")
         albumSort = pick(string("albumSort"), albumSorts, "custom")
         collageSort = pick(string("collageSort"), collageSorts, "newest")
@@ -183,6 +186,8 @@ class AppSettings(context: Context) {
     fun setColumns(v: Int) { columns = v.coerceIn(1, 8); put("columns", columns) }
     @JvmName("changeAlbumColumns")
     fun setAlbumColumns(v: Int) { albumColumns = v.coerceIn(0, 10); put("albumColumns", albumColumns) }
+    @JvmName("changeSmartColumns")
+    fun setSmartColumns(v: Int) { smartColumns = v.coerceIn(0, 10); put("smartColumns", smartColumns) }
     @JvmName("changeItemSort")
     fun setItemSort(v: String) { itemSort = pick(v, itemSorts, "newest"); put("itemSort", itemSort) }
     @JvmName("changeAlbumSort")
@@ -453,7 +458,7 @@ class AppSettings(context: Context) {
 
         val backupKeys = listOf(
             "themeMode", "masonry", "gridStyle", "showVaultButton", "columns",
-            "albumColumns", "itemSort", "albumSort", "collageSort", "uiSize",
+            "albumColumns", "smartColumns", "itemSort", "albumSort", "collageSort", "uiSize",
             "slideSeconds", "kenBurns", "highRefresh", "musicId", "musicTitle",
             "backgrounds", "favorites", "hiddenAlbums", "hiddenAssets", "collages",
             "customAlbums", "collageFolders", "listHiddenAlbums", "folderOrder",

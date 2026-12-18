@@ -84,12 +84,12 @@ fun SmartTab() {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthDp = maxWidth.value
-        val columns = albumColumnsFor(widthDp, false, settings.albumColumns)
+        val columns = albumColumnsFor(widthDp, false, settings.smartColumns)
         val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
         LazyVerticalGrid(
             GridCells.Fixed(columns),
             Modifier.fillMaxSize().alpha(peekAlpha)
-                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it })
+                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setSmartColumns(it) }, { pinching = it })
                 .softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
             gridState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp),
