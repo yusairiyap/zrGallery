@@ -1,0 +1,40 @@
+name: zr_gallery
+description: zrGallery - a dark glass, customizable photo and video gallery for Android.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Material widgets (Flutter 3.47+ ships Material as its own package).
+  material_ui: ^1.1.0
+
+  # Reads the phone's photo and video library (albums, thumbnails, files).
+  photo_manager: ^3.12.0
+  photo_manager_image_provider: ^2.2.0
+  # Plays videos (Android ExoPlayer under the hood).
+  video_player: ^2.14.1
+  # Small key/value store for settings, favorites, collages.
+  shared_preferences: ^2.5.6
+  # Fingerprint / screen lock for the hidden vault.
+  local_auth: ^3.0.4
+  # Masonry grid that keeps photo shapes.
+  flutter_staggered_grid_view: ^0.8.0
+  # Swipe gestures on videos.
+  volume_controller: ^3.7.1
+  screen_brightness: ^2.1.12
+  # Slideshow music.
+  audioplayers: ^6.8.1
+  path_provider: ^2.1.5
+  file_picker: ^13.6.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
