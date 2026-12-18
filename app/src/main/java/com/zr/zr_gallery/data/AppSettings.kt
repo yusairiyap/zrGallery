@@ -161,24 +161,45 @@ class AppSettings(context: Context) {
 
     // ---- Simple values ----
 
+    @JvmName("changeThemeMode")
+
     fun setThemeMode(v: Int) { themeMode = v; put("themeMode", v) }
+    @JvmName("changeMasonry")
     fun setMasonry(v: Boolean) { masonry = v; put("masonry", v) }
+    @JvmName("changeGridStyle")
     fun setGridStyle(v: String) { gridStyle = if (v == "flat") "flat" else "glass"; put("gridStyle", gridStyle) }
+    @JvmName("changeShowVaultButton")
     fun setShowVaultButton(v: Boolean) { showVaultButton = v; put("showVaultButton", v) }
+    @JvmName("changeColumns")
     fun setColumns(v: Int) { columns = v.coerceIn(1, 8); put("columns", columns) }
+    @JvmName("changeAlbumColumns")
     fun setAlbumColumns(v: Int) { albumColumns = v.coerceIn(0, 10); put("albumColumns", albumColumns) }
+    @JvmName("changeItemSort")
     fun setItemSort(v: String) { itemSort = pick(v, itemSorts, "newest"); put("itemSort", itemSort) }
+    @JvmName("changeAlbumSort")
     fun setAlbumSort(v: String) { albumSort = pick(v, albumSorts, "custom"); put("albumSort", albumSort) }
+    @JvmName("changeCollageSort")
     fun setCollageSort(v: String) { collageSort = pick(v, collageSorts, "newest"); put("collageSort", collageSort) }
+    @JvmName("changeUiSize")
     fun setUiSize(v: String) { uiSize = pick(v, uiSizes, "medium"); put("uiSize", uiSize) }
+    @JvmName("changeSlideSeconds")
     fun setSlideSeconds(v: Double) { slideSeconds = v; put("slideSeconds", v) }
+    @JvmName("changeKenBurns")
     fun setKenBurns(v: Boolean) { kenBurns = v; put("kenBurns", v) }
+    @JvmName("changeHighRefresh")
     fun setHighRefresh(v: Boolean) { highRefresh = v; put("highRefresh", v) }
+    @JvmName("changeGlassBlur")
     fun setGlassBlur(v: Boolean) { glassBlur = v; put("glassBlur", v) }
+    @JvmName("changeAppBackground")
     fun setAppBackground(v: String) { appBackground = v; put("appBackground", v) }
+    @JvmName("changeVideoSwipeCloses")
     fun setVideoSwipeCloses(v: Boolean) { videoSwipeCloses = v; put("videoSwipeCloses", v) }
+    @JvmName("changeVideoSwipePages")
     fun setVideoSwipePages(v: Boolean) { videoSwipePages = v; put("videoSwipePages", v) }
+    @JvmName("changeAlbumPaneWidth")
     fun setAlbumPaneWidth(v: Double) { albumPaneWidth = v; put("albumPaneWidth", v) }
+
+    @JvmName("changeAccentColor")
 
     fun setAccentColor(argb: Long?) { accentColor = argb; put("accentColor", argb) }
 
@@ -202,6 +223,7 @@ class AppSettings(context: Context) {
 
     fun isFavorite(id: String) = id in favorites
     fun toggleFavorite(id: String) = setFavorites(listOf(id), !isFavorite(id))
+    @JvmName("changeFavorites")
     fun setFavorites(ids: Collection<String>, favorite: Boolean) {
         favorites = if (favorite) favorites + ids else favorites - ids.toSet()
         put("favorites", favorites.toList())
