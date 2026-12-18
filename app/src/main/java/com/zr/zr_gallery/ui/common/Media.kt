@@ -3,6 +3,7 @@ package com.zr.zr_gallery.ui.common
 import android.content.Context
 import android.util.Size
 import android.view.TextureView
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
