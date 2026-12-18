@@ -70,10 +70,12 @@ fun AlbumCard(
      * hold first and the drag would never start.
      */
     handle: Modifier = Modifier,
+    /** In the vault: hidden items count as the album's, and no count is shown. */
+    inVault: Boolean = false,
 ) {
     val lib = rememberLibrary()
     val settings = app.settings
-    val items = rememberItems(source, lib)
+    val items = rememberItems(source, lib, includeHidden = inVault)
     val background = settings.backgroundFor(source.id)
     val dark = LocalDark.current
     val accent = MaterialTheme.colorScheme.primary
@@ -115,7 +117,7 @@ fun AlbumCard(
                 textAlign = TextAlign.Center,
                 style = androidx.compose.material3.LocalTextStyle.current.copy(color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (long) 13.5.sp else 15.sp, lineHeight = 17.sp, shadow = nameShadow),
             )
-            Text(
+            if (!inVault) Text(
                 if (lib.loaded) "${items.size}" else "",
                 style = androidx.compose.material3.LocalTextStyle.current.copy(color = Color(0xD9FFFFFF), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, shadow = nameShadow),
             )

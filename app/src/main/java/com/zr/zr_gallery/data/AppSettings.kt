@@ -81,7 +81,7 @@ class AppSettings(context: Context) {
     var videoSwipeCloses by mutableStateOf(false); private set
     var videoSwipePages by mutableStateOf(true); private set
     /** Font for the whole app, an id from appFonts. */
-    var font by mutableStateOf("system"); private set
+    var font by mutableStateOf("outfit"); private set
     /** Show the Folders group on the Albums tab. Off shows My albums only. */
     var showFolders by mutableStateOf(true); private set
 
@@ -145,7 +145,7 @@ class AppSettings(context: Context) {
         appBackground = string("appBackground") ?: "default"
         videoSwipeCloses = bool("videoSwipeCloses", false)
         videoSwipePages = bool("videoSwipePages", true)
-        font = string("font") ?: "system"
+        font = string("font") ?: "outfit"
         showFolders = bool("showFolders", true)
     }
 

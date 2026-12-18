@@ -99,7 +99,7 @@ fun VaultScreen() {
                     }
                 }
                 items(sources, key = { it.id }) { s ->
-                    AlbumCard(s, Modifier.aspectRatio(0.82f), onClick = { nav.push(Route.Album(s, inVault = true)) })
+                    AlbumCard(s, Modifier.aspectRatio(0.82f), onClick = { nav.push(Route.Album(s, inVault = true)) }, inVault = true)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(20.dp)) }
             }

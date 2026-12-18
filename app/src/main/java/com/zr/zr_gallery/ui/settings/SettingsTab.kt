@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import com.zr.zr_gallery.ui.common.fadeEdges
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -177,7 +178,7 @@ private fun categories(s: AppSettings) = listOf(
     Category("backup", "Backup and restore", Icons.Rounded.CloudSync, Color(0xFF4C9AFF),
         "Albums, collages and settings"),
     Category("privacy", "Privacy", Icons.Rounded.Fingerprint, Color(0xFFE5577C),
-        "${s.hiddenAssets.size} items in the vault"),
+        "Locked vault for hidden photos"),
     Category("about", "About", Icons.Rounded.Info, Color(0xFF8A8FA3), "Version $version"),
 )
 
@@ -418,24 +419,31 @@ private fun FontPicker() {
     val s = app.settings
     Column(Modifier.padding(top = 10.dp, bottom = 6.dp)) {
         Text("Font", color = Ink.onGlass, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+        val fontScroll = rememberScrollState()
         androidx.compose.foundation.layout.Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.fadeEdges(fontScroll).horizontalScroll(fontScroll).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             for (f in com.zr.zr_gallery.ui.theme.appFonts) {
                 val on = s.font == f.id
                 val family = f.family ?: androidx.compose.ui.text.font.FontFamily.Default
                 Column(
-                    Modifier.width(104.dp).clip(RoundedCornerShape(18.dp))
+                    Modifier.size(104.dp, 92.dp).clip(RoundedCornerShape(18.dp))
                         .background(if (on) Ink.accent.copy(alpha = 0.14f) else Color.Transparent)
                         .border(if (on) 2.dp else 1.dp, if (on) Ink.accent else Ink.muted.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
                         .clickable { s.setFont(f.id) }
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                        .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Text("Aa", fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = if (on) Ink.accent else Ink.onGlass)
-                    Spacer(Modifier.height(4.dp))
+                    // Fixed line heights so every font sits the same way in its card.
+                    Text("Aa", fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = if (on) Ink.accent else Ink.onGlass,
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 34.sp, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
+                        modifier = Modifier.height(34.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(f.name, fontFamily = family, fontSize = 12.sp, color = if (on) Ink.accent else Ink.muted,
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 16.sp, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
+                        modifier = Modifier.height(16.dp),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
@@ -484,14 +492,15 @@ private fun AccentPicker(scope: CoroutineScope, overlays: Overlays) {
     val s = app.settings
     val current = s.accentColor
     val isPreset = current == null || accentPresets.any { argb(it) == current }
-    Column(Modifier.padding(start = 16.dp, top = 6.dp, bottom = 8.dp)) {
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.padding(top = 6.dp, bottom = 8.dp)) {
+        androidx.compose.foundation.layout.Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Palette, null, tint = Ink.muted)
             Spacer(Modifier.width(18.dp))
             Text("Accent colour", color = Ink.onGlass, fontSize = 16.sp)
         }
         Spacer(Modifier.height(10.dp))
-        androidx.compose.foundation.layout.Row(Modifier.horizontalScroll(rememberScrollState())) {
+        val accentScroll = rememberScrollState()
+        androidx.compose.foundation.layout.Row(Modifier.fadeEdges(accentScroll).horizontalScroll(accentScroll).padding(horizontal = 16.dp)) {
             Dot(current == null, { s.setAccentColor(null) },
                 brush = Brush.sweepGradient(listOf(Color(0xFF7C5CFF), Color(0xFF00B3C7), Color(0xFFF2B01E), Color(0xFFFF4D6A), Color(0xFF7C5CFF)))) {
                 Icon(Icons.Rounded.AutoAwesome, "Auto, follows folder backgrounds", tint = Color.White, modifier = Modifier.size(16.dp))
@@ -549,8 +558,9 @@ private fun BackgroundSheet(current: String, done: (String?) -> Unit) {
     val dark = LocalDark.current
     SheetPanel {
         SheetTitle("App background")
+        val tileScroll = rememberScrollState()
         androidx.compose.foundation.layout.Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.fadeEdges(tileScroll).horizontalScroll(tileScroll).padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             @Composable
@@ -840,7 +850,7 @@ private fun PrivacyItems() {
     val overlays = LocalOverlays.current
     val scope = rememberCoroutineScope()
     SettingRow(
-        Icons.Rounded.Lock, "Hidden vault", "${s.hiddenAlbums.size} folders, ${s.hiddenAssets.size} items",
+        Icons.Rounded.Lock, "Hidden vault", "Locked with your fingerprint or screen lock",
         onClick = { scope.launch { openVault(nav, overlays) } }, trailing = { Chevron() },
     )
     SwitchRow(Icons.Rounded.LockOpen, "Lock button on the Albums page", "A quick way into the vault, next to the title",
