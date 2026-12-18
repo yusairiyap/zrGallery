@@ -862,7 +862,7 @@ class _GridStylePicker extends StatelessWidget {
           option(
             'flat',
             'Edge to edge',
-            'No gaps or borders, names on the covers',
+            'Photo and video grids with no gaps or borders',
           ),
         ],
       ),

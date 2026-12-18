@@ -169,11 +169,20 @@ class _GlassMenuRoute extends PopupRoute<void> {
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
-    final panel = FadeTransition(
-      opacity: curved,
-      child: ScaleTransition(
-        alignment: alignment,
-        scale: Tween(begin: 0.86, end: 1.0).animate(curved),
+    // The blur is full strength from the first frame and the panel grows
+    // out of the button; only the rows fade in. Fading the whole panel
+    // showed it clear first and frosted a moment later.
+    final panel = ScaleTransition(
+      alignment: alignment,
+      scale: Tween(begin: 0.6, end: 1.0).animate(curved),
+      child: FadeTransition(
+        // Opening: solid within the first few milliseconds. Closing: a
+        // normal fade out.
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0, 0.08),
+          reverseCurve: Curves.easeInCubic,
+        ),
         child: SizedBox(
           width: width,
           child: ConstrainedBox(
@@ -181,16 +190,27 @@ class _GlassMenuRoute extends PopupRoute<void> {
             child: Glass(
               strong: true,
               radius: 22,
+              // A denser tint than other glass, so the menu reads clearly
+              // over busy photos.
               child: Material(
-                type: MaterialType.transparency,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final e in entries) _GlassMenuRow(entry: e),
-                    ],
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0x8C16151E)
+                    : const Color(0x4DFFFFFF),
+                child: FadeTransition(
+                  opacity: CurvedAnimation(
+                    parent: animation,
+                    curve: const Interval(0.25, 1, curve: Curves.easeOut),
+                    reverseCurve: const Interval(0.99, 1),
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final e in entries) _GlassMenuRow(entry: e),
+                      ],
+                    ),
                   ),
                 ),
               ),

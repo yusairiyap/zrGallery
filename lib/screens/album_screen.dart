@@ -461,38 +461,40 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ),
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: sidePad),
-              sliver: _loading && visible.isEmpty
-                  ? SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        mainAxisSpacing: gap,
-                        crossAxisSpacing: gap,
-                      ),
-                      itemCount: skeleton,
-                      itemBuilder: (context, i) => _SkeletonTile(
-                        delay: Duration(
-                          milliseconds: 40 * (i ~/ columns + i % columns),
+              sliver: PinchScaled(
+                sliver: _loading && visible.isEmpty
+                    ? SliverGrid.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          mainAxisSpacing: gap,
+                          crossAxisSpacing: gap,
                         ),
-                        radius: flat ? 0 : 12,
-                      ),
-                    )
-                  : masonry
-                  ? SliverMasonryGrid.count(
-                      crossAxisCount: columns,
-                      mainAxisSpacing: gap,
-                      crossAxisSpacing: gap,
-                      childCount: visible.length,
-                      itemBuilder: (context, i) => tile(i),
-                    )
-                  : SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        itemCount: skeleton,
+                        itemBuilder: (context, i) => _SkeletonTile(
+                          delay: Duration(
+                            milliseconds: 40 * (i ~/ columns + i % columns),
+                          ),
+                          radius: flat ? 0 : 12,
+                        ),
+                      )
+                    : masonry
+                    ? SliverMasonryGrid.count(
                         crossAxisCount: columns,
                         mainAxisSpacing: gap,
                         crossAxisSpacing: gap,
+                        childCount: visible.length,
+                        itemBuilder: (context, i) => tile(i),
+                      )
+                    : SliverGrid.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          mainAxisSpacing: gap,
+                          crossAxisSpacing: gap,
+                        ),
+                        itemCount: visible.length,
+                        itemBuilder: (context, i) => tile(i),
                       ),
-                      itemCount: visible.length,
-                      itemBuilder: (context, i) => tile(i),
-                    ),
+              ),
             ),
             // The empty space under the last row: hold it to peek too.
             SliverFillRemaining(

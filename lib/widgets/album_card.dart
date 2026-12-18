@@ -113,78 +113,9 @@ class _AlbumCardState extends State<AlbumCard> {
             shadows: const [Shadow(blurRadius: 8, color: Colors.black54)],
           );
 
-    if (settings.flatGrid) {
-      // Edge to edge: a square cover with no gaps, the name and count on
-      // the picture over a soft dark fade.
-      return GestureDetector(
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        behavior: HitTestBehavior.opaque,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RepaintBoundary(child: _cover(context, background, 0)),
-            const Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 72,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0x99000000)],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 9,
-              right: 9,
-              bottom: 7,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    widget.source.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                      shadows: _textShadow,
-                    ),
-                  ),
-                  _count(
-                    const TextStyle(
-                      color: Color(0xE6FFFFFF),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      shadows: _textShadow,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.selected)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(color: context.accent, width: 3),
-                ),
-              ),
-            if (wallpaperMark != null)
-              Positioned(right: 8, top: 8, child: wallpaperMark),
-          ],
-        ),
-      );
-    }
-
-    // Glass style: a rounded card with the name on a soft dark fade. The
-    // label used to be frosted glass, but one blur per card made scrolling
-    // the album list heavy, so it is now a plain gradient.
+    // A rounded card with the name and count stacked in the middle of a
+    // soft dark fade, so the whole name fits even three to a row on a phone.
+    // Edge to edge only changes photo and video grids, not album cards.
     return GestureDetector(
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
@@ -216,7 +147,7 @@ class _AlbumCardState extends State<AlbumCard> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 86,
+                height: 96,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -228,28 +159,19 @@ class _AlbumCardState extends State<AlbumCard> {
                 ),
               ),
               Positioned(
-                left: 14,
-                right: 14,
-                bottom: 12,
-                child: Row(
+                left: 8,
+                right: 8,
+                bottom: 10,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(widget.source.icon, size: 17, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        widget.source.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                    _Name(widget.source.name),
                     _count(
                       const TextStyle(
-                        color: Colors.white70,
+                        color: Color(0xD9FFFFFF),
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
+                        shadows: _textShadow,
                       ),
                     ),
                   ],
@@ -261,6 +183,38 @@ class _AlbumCardState extends State<AlbumCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// An album name on one line, shrunk a little to fit if needed; long
+/// names wrap to two lines instead of shrinking too far.
+class _Name extends StatelessWidget {
+  const _Name(this.name);
+  final String name;
+
+  static const _style = TextStyle(
+    color: Colors.white,
+    fontWeight: FontWeight.w700,
+    fontSize: 15,
+    height: 1.15,
+    shadows: _textShadow,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (name.length > 16) {
+      return Text(
+        name,
+        maxLines: 2,
+        textAlign: TextAlign.center,
+        overflow: TextOverflow.ellipsis,
+        style: _style.copyWith(fontSize: 13.5),
+      );
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(name, maxLines: 1, softWrap: false, style: _style),
     );
   }
 }

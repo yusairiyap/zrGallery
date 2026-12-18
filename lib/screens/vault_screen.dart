@@ -90,10 +90,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
           const AppBackdrop(),
           LayoutBuilder(
             builder: (context, box) {
-              final columns = albumColumns(
-                box.maxWidth,
-                flat: settings.flatGrid,
-              );
+              final columns = albumColumns(box.maxWidth, flat: false);
               return CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(child: SizedBox(height: top + 70)),
@@ -108,13 +105,10 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   SliverPadding(
-                    padding: albumGridPadding(
-                      flat: settings.flatGrid,
-                      bottom: 40,
-                    ),
+                    padding: albumGridPadding(flat: false, bottom: 40),
                     sliver: SliverGrid.builder(
                       gridDelegate: albumGridDelegate(
-                        flat: settings.flatGrid,
+                        flat: false,
                         columns: columns,
                         width: box.maxWidth,
                       ),

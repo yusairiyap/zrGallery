@@ -111,6 +111,8 @@ class SoftImage extends StatefulWidget {
   State<SoftImage> createState() => _SoftImageState();
 }
 
+final ValueNotifier<double> _still = ValueNotifier(0);
+
 class _SoftImageState extends State<SoftImage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _fade = AnimationController(
@@ -118,6 +120,27 @@ class _SoftImageState extends State<SoftImage>
     duration: const Duration(milliseconds: 170),
   );
   bool _shown = false;
+
+  /// True while the tile waits for its picture and breathes with the
+  /// shared pulse, so a page of new tiles reads as loading.
+  bool _waiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Start breathing only if the picture isn't ready within a frame, so
+    // tiles already in memory never flicker.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_shown) _wait(true);
+    });
+  }
+
+  void _wait(bool on) {
+    if (on == _waiting) return;
+    _waiting = on;
+    on ? _PulseClock.add() : _PulseClock.remove();
+    setState(() {});
+  }
 
   @override
   void didUpdateWidget(SoftImage old) {
@@ -129,6 +152,7 @@ class _SoftImageState extends State<SoftImage>
 
   @override
   void dispose() {
+    if (_waiting) _PulseClock.remove();
     _fade.dispose();
     super.dispose();
   }
@@ -141,31 +165,40 @@ class _SoftImageState extends State<SoftImage>
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fade.forward();
+      if (!mounted) return;
+      _fade.forward();
+      _wait(false);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: placeholderColor(context),
-      child: Image(
-        image: widget.image,
-        fit: widget.fit,
-        gaplessPlayback: true,
-        filterQuality: widget.filterQuality,
-        opacity: _fade,
-        width: double.infinity,
-        height: double.infinity,
-        frameBuilder: (context, child, frame, sync) {
-          if (frame != null) _arrived(sync);
-          return child;
-        },
-        errorBuilder: (_, _, _) => Icon(
-          Icons.broken_image_outlined,
-          color: context.isDark ? Colors.white38 : Colors.black26,
-        ),
+    final image = Image(
+      image: widget.image,
+      fit: widget.fit,
+      gaplessPlayback: true,
+      filterQuality: widget.filterQuality,
+      opacity: _fade,
+      width: double.infinity,
+      height: double.infinity,
+      frameBuilder: (context, child, frame, sync) {
+        if (frame != null) _arrived(sync);
+        return child;
+      },
+      errorBuilder: (_, _, _) => Icon(
+        Icons.broken_image_outlined,
+        color: context.isDark ? Colors.white38 : Colors.black26,
       ),
+    );
+    // The same tree either way, so the image is never rebuilt from scratch
+    // when the breathing stops.
+    return ValueListenableBuilder<double>(
+      valueListenable: _waiting ? _PulseClock.value : _still,
+      builder: (context, t, child) => ColoredBox(
+        color: placeholderColor(context, lift: t),
+        child: child,
+      ),
+      child: image,
     );
   }
 }

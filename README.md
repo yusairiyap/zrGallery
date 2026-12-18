@@ -13,6 +13,7 @@ glass look in light and dark mode and a floating navigation bar.
 | Live collage | Select several items, then open them as a live collage. It fills the screen edge to edge, and the bars fade away after 3 idle seconds. Pick a ready-made layout (lines, one big tile, grids, mosaics), drag the dividers to resize, long-press and drop to swap tiles, zoom inside a tile, add or remove items, shuffle, rotate, and pick aspect ratio, background, spacing and corners. |
 | Custom albums | Make albums inside zrGallery, add items from any folder or from the viewer, move or remove them, and hold and drag to arrange the order. Albums only list items, so no files are moved. |
 | Hide from list | Long-press any album or folder to hide it from the Albums tab. Settings > Hidden albums shows it again. |
+| Folders in My albums | Hold a folder and drag it onto My albums (or back onto Folders). The folder stays where it is on the phone. |
 | Collage presets and export | Save a collage as a preset (Collages tab), group presets in folders, and export a collage as a PNG to `Pictures/zrGallery`. Video tiles are exported as their cover frame. |
 | Smart albums | Library (Recent, Photos, Videos, Favorites), On this day, then Screenshots, Camera, Downloads, Panoramas, GIFs, Long videos and Large files. Empty ones are hidden and each card shows its count. |
 | Viewer | Title first, then date, time, size and length with icons. A floating timeline strip jumps to any item. Swipe down to close. |
@@ -22,10 +23,10 @@ glass look in light and dark mode and a floating navigation bar.
 | Video player | A slim bar with a strip of live frame previews instead of a plain seek bar. Swipe sideways for the next or previous file (or to seek, in Settings), swipe up or down for volume and brightness or to close, double-tap the sides to jump 10 seconds, speed from 0.25x to 3x, loop, mute, and save the current frame as a photo. |
 | Hidden vault | Hide items or whole folders behind the fingerprint or device lock. The vault locks again when the app goes to the background. |
 | Slideshow | Crossfades with an optional slow zoom, plays videos to the end, and can loop a song from the device. |
-| Grid | Rounded tiles with small gaps, or edge to edge squares with no gaps and album names on the covers. Uniform or masonry, 1 to 8 per row. Pinch to change the columns with a smooth zoom, inside an album and on the Albums and Smart tabs. Hold an empty spot to peek at the background. |
+| Grid | Photo and video grids come as rounded tiles with small gaps, or edge to edge squares with no gaps. Album cards stay rounded, with the name and count centred on the cover. Uniform or masonry, 1 to 8 per row. Pinch to change the columns: only the grid zooms, and titles stay put. Works inside an album and on the Albums and Smart tabs. Hold an empty spot to peek at the background. |
 | Sort order | Photos and videos by newest, oldest, last edited or name. Albums by your order, name, most items or newest photo. Collages by newest, oldest or name. |
 | App size | Small, medium or large, which scales the whole app. |
-| Menus | Three-dot menus open as glass cards next to the button. Bars with too many buttons show a More arrow that opens a second row instead of scrolling. |
+| Menus | Three-dot menus open as glass cards next to the button, frosted from the first frame. Bars with too many buttons show a More arrow that opens a second row instead of scrolling. |
 | Theme | System, light or dark, an accent colour (presets or your own), and an app background (gradient, colour, or your own photo or video). |
 | Settings | Grouped into Look, Grid and albums, Videos, Slideshow, Backup and restore, Privacy and About. Tablets show the groups and the chosen page side by side. |
 | Version | Settings > About shows the short commit hash the APK was built from, and the Actions run number. |

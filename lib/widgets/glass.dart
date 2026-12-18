@@ -44,7 +44,14 @@ class Glass extends StatelessWidget {
         true;
     final Color tintTop;
     final Color tintBottom;
-    if (blurOn) {
+    // blur 0 is "glass look, no live blur": a slightly deeper tint that
+    // reads like frosted glass on small parts such as round buttons, which
+    // would otherwise each blur the screen behind them on every frame.
+    final live = blurOn && blur > 0;
+    if (blurOn && !live) {
+      tintTop = dark ? const Color(0x66302F3C) : const Color(0xD9FFFFFF);
+      tintBottom = dark ? const Color(0x59201F2A) : const Color(0xB3F4F3F8);
+    } else if (blurOn) {
       tintTop = dark
           ? Colors.white.withValues(alpha: strong ? 0.16 : 0.12)
           : Colors.white.withValues(alpha: strong ? 0.82 : 0.62);
@@ -74,7 +81,7 @@ class Glass extends StatelessWidget {
       decoration: decoration,
       child: Padding(padding: padding, child: child),
     );
-    final content = blurOn
+    final content = live
         ? BackdropFilter.grouped(
             filter: ui.ImageFilter.blur(
               sigmaX: blur,
@@ -178,7 +185,7 @@ class GlassIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final button = Glass(
       shape: BoxShape.circle,
-      blur: 12,
+      blur: 0,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

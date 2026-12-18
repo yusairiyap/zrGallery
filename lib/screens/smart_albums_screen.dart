@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_theme.dart';
 import '../core/layout.dart';
@@ -29,7 +30,11 @@ class _Group {
 }
 
 class _SmartAlbumsScreenState extends State<SmartAlbumsScreen> {
-  final Map<String, int> _counts = {};
+  /// Counts from the last visit, kept for the whole session and saved on
+  /// the phone, so the Kinds section shows at once instead of popping in.
+  static final Map<String, int> _counts = {};
+  static bool _restored = false;
+  static const _countsKey = 'smart_counts';
   List<_Group> _groups = const [];
   String _day = '';
   bool _peek = false;
@@ -82,17 +87,39 @@ class _SmartAlbumsScreenState extends State<SmartAlbumsScreen> {
   }
 
   Future<void> _countAll() async {
-    for (final g in _groups) {
-      if (!g.hideEmpty) continue;
-      for (final a in g.albums) {
-        try {
-          _counts[a.id] = await a.count();
-        } catch (_) {
-          _counts[a.id] = 0;
+    if (!_restored) {
+      _restored = true;
+      final prefs = await SharedPreferences.getInstance();
+      for (final pair in prefs.getStringList(_countsKey) ?? const <String>[]) {
+        final i = pair.lastIndexOf('=');
+        final n = int.tryParse(pair.substring(i + 1));
+        if (i > 0 && n != null) {
+          _counts.putIfAbsent(pair.substring(0, i), () => n);
         }
       }
+      if (mounted) setState(() {});
     }
+    // All counts at once, then one update, so the page changes only once.
+    final albums = [
+      for (final g in _groups)
+        if (g.hideEmpty) ...g.albums,
+    ];
+    final fresh = await Future.wait(
+      albums.map((a) => a.count().catchError((_) => 0)),
+    );
+    var changed = false;
+    for (var i = 0; i < albums.length; i++) {
+      if (_counts[albums[i].id] != fresh[i]) {
+        _counts[albums[i].id] = fresh[i];
+        changed = true;
+      }
+    }
+    if (!changed) return;
     if (mounted) setState(() {});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_countsKey, [
+      for (final e in _counts.entries) '${e.key}=${e.value}',
+    ]);
   }
 
   void _setPeek(bool value) {
@@ -114,7 +141,9 @@ class _SmartAlbumsScreenState extends State<SmartAlbumsScreen> {
     final settings = AppScope.of(context);
     return LayoutBuilder(
       builder: (context, box) {
-        final flat = settings.flatGrid;
+        // Edge to edge is for photo and video grids only; album cards keep
+        // their rounded look.
+        const flat = false;
         final columns = albumColumns(
           box.maxWidth,
           flat: flat,
@@ -138,8 +167,10 @@ class _SmartAlbumsScreenState extends State<SmartAlbumsScreen> {
           ),
         ];
         for (final g in _groups) {
+          // Not counted yet: show the card (it has its own loading look)
+          // rather than leave a hole that fills in later.
           final shown = g.hideEmpty
-              ? g.albums.where((a) => (_counts[a.id] ?? 0) > 0).toList()
+              ? g.albums.where((a) => (_counts[a.id] ?? 1) > 0).toList()
               : g.albums;
           if (shown.isEmpty) continue;
           slivers
@@ -163,24 +194,26 @@ class _SmartAlbumsScreenState extends State<SmartAlbumsScreen> {
             ..add(
               SliverPadding(
                 padding: albumGridPadding(flat: flat),
-                sliver: SliverGrid.builder(
-                  gridDelegate: albumGridDelegate(
-                    flat: flat,
-                    columns: columns,
-                    width: box.maxWidth,
-                  ),
-                  itemCount: shown.length,
-                  itemBuilder: (context, i) => AlbumCard(
-                    // A new key when these change refreshes the count.
-                    key: ValueKey(
-                      '${shown[i].id}-${settings.favorites.length}-'
-                      '${settings.collageFolderId}-${settings.snapFolderId}-'
-                      '${settings.itemSort}',
+                sliver: PinchScaled(
+                  sliver: SliverGrid.builder(
+                    gridDelegate: albumGridDelegate(
+                      flat: flat,
+                      columns: columns,
+                      width: box.maxWidth,
                     ),
-                    source: shown[i],
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => AlbumScreen(source: shown[i]),
+                    itemCount: shown.length,
+                    itemBuilder: (context, i) => AlbumCard(
+                      // A new key when these change refreshes the count.
+                      key: ValueKey(
+                        '${shown[i].id}-${settings.favorites.length}-'
+                        '${settings.collageFolderId}-${settings.snapFolderId}-'
+                        '${settings.itemSort}',
+                      ),
+                      source: shown[i],
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => AlbumScreen(source: shown[i]),
+                        ),
                       ),
                     ),
                   ),

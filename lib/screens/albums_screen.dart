@@ -45,6 +45,28 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
     setState(() => _peek = value);
   }
 
+  /// Moves a device folder into My albums or back to Folders, as when
+  /// it is dropped on the other section.
+  void _moveSection(AlbumSource folder, {required bool toMine}) {
+    if (folder.customId != null) return;
+    HapticFeedback.mediumImpact();
+    AppScope.read(context).setInMyAlbums(folder.id, toMine);
+    showGlassToast(
+      context,
+      toMine
+          ? '${folder.name} is in My albums'
+          : '${folder.name} is back in Folders',
+    );
+  }
+
+  Widget _maybeDrop(bool? toMine, Widget child) => toMine == null
+      ? child
+      : _SectionDrop(
+          toMine: toMine,
+          onDrop: (f) => _moveSection(f, toMine: toMine),
+          child: child,
+        );
+
   Widget _holdToPeek(Widget child) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onLongPressStart: (_) => _setPeek(true),
@@ -250,30 +272,36 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
       if (a.id == _selectedId) selected = a;
     }
 
-    Widget section(String text, {Widget? trailing}) => SliverToBoxAdapter(
-      child: _holdToPeek(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 6, 16, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    color: context.onGlass,
-                  ),
+    Widget section(String text, {Widget? trailing, bool? dropToMine}) =>
+        SliverToBoxAdapter(
+          child: _holdToPeek(
+            _maybeDrop(
+              dropToMine,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 6, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          color: context.onGlass,
+                        ),
+                      ),
+                    ),
+                    ?trailing,
+                  ],
                 ),
               ),
-              ?trailing,
-            ],
+            ),
           ),
-        ),
-      ),
-    );
+        );
 
-    final flat = settings.flatGrid;
+    // Edge to edge is for photo and video grids only; album cards keep
+    // their rounded look.
+    const flat = false;
     Widget grid(
       List<Widget> cards,
       int columns,
@@ -281,13 +309,15 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
       double bottom = 18,
     }) => SliverPadding(
       padding: albumGridPadding(flat: flat, bottom: bottom),
-      sliver: SliverGrid(
-        gridDelegate: albumGridDelegate(
-          flat: flat,
-          columns: columns,
-          width: width,
+      sliver: PinchScaled(
+        sliver: SliverGrid(
+          gridDelegate: albumGridDelegate(
+            flat: flat,
+            columns: columns,
+            width: width,
+          ),
+          delegate: SliverChildListDelegate(cards),
         ),
-        delegate: SliverChildListDelegate(cards),
       ),
     );
 
@@ -303,6 +333,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
       onDragMoved: (g) =>
           _edge.move(g, topInset: MediaQuery.paddingOf(context).top),
       onDragEnded: _edge.stop,
+      onCrossDrop: (folder) => _moveSection(folder, toMine: inMine),
       // Dragging only rearranges in "My order"; in a sorted list the card
       // just lifts and drops back.
       onHover: (from) {
@@ -402,6 +433,7 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
             SliverToBoxAdapter(child: title),
             section(
               'My albums',
+              dropToMine: true,
               trailing: GlassIconButton(
                 icon: Icons.add_rounded,
                 size: 36,
@@ -412,12 +444,17 @@ class _AlbumsScreenState extends State<AlbumsScreen> {
             grid(
               [
                 for (final a in mine) card(a, inMine: true),
-                _NewAlbumCard(onTap: _newAlbum),
+                _SectionDrop(
+                  toMine: true,
+                  radius: 26,
+                  onDrop: (f) => _moveSection(f, toMine: true),
+                  child: _NewAlbumCard(onTap: _newAlbum),
+                ),
               ],
               columns,
               box.maxWidth,
             ),
-            section('Folders'),
+            section('Folders', dropToMine: false),
             if (_folders == null)
               grid(
                 [for (var i = 0; i < columns * 2; i++) const _LoadingCard()],
@@ -555,10 +592,15 @@ class _ReorderCard extends StatefulWidget {
     required this.onDragStarted,
     required this.onDragMoved,
     required this.onDragEnded,
+    required this.onCrossDrop,
   });
 
   final AlbumSource album;
   final bool mine;
+
+  /// A device folder from the other section was dropped on this card: it
+  /// moves into this card's section.
+  final ValueChanged<AlbumSource> onCrossDrop;
   final Widget child;
   final ValueChanged<AlbumSource> onHover;
   final VoidCallback onMenu;
@@ -580,56 +622,120 @@ class _ReorderCardState extends State<_ReorderCard> {
       builder: (context, box) => DragTarget<_AlbumDrag>(
         onWillAcceptWithDetails: (d) {
           final from = d.data;
-          if (from.album.id == widget.album.id || from.mine != widget.mine) {
-            return false;
-          }
+          if (from.album.id == widget.album.id) return false;
+          if (from.mine != widget.mine) return from.album.customId == null;
           widget.onHover(from.album);
           return true;
         },
-        builder: (context, candidates, _) => LongPressDraggable<_AlbumDrag>(
-          data: _AlbumDrag(widget.album, widget.mine),
-          onDragStarted: () {
-            setState(() {
-              _dragging = true;
-              _moved = 0;
-            });
-            widget.onDragStarted();
-          },
-          onDragUpdate: (d) {
-            _moved += d.delta.distance;
-            widget.onDragMoved(d.globalPosition);
-          },
-          onDragEnd: (_) {
-            if (mounted) setState(() => _dragging = false);
-            widget.onDragEnded();
-            if (_moved < 12) widget.onMenu();
-          },
-          // The picked-up copy is drawn in the overlay, outside the page's
-          // Material, so give it the same text style and text scale.
-          feedback: Material(
-            type: MaterialType.transparency,
-            child: MediaQuery(
-              data: MediaQuery.of(context),
-              child: SizedBox(
-                width: box.maxWidth,
-                height: box.maxHeight,
-                child: Transform.scale(
-                  scale: 1.06,
-                  child: Opacity(opacity: 0.92, child: widget.child),
+        onAcceptWithDetails: (d) {
+          if (d.data.mine != widget.mine) widget.onCrossDrop(d.data.album);
+        },
+        builder: (context, candidates, _) => _DropGlow(
+          active: candidates.any((c) => c != null && c.mine != widget.mine),
+          radius: 26,
+          child: LongPressDraggable<_AlbumDrag>(
+            data: _AlbumDrag(widget.album, widget.mine),
+            onDragStarted: () {
+              setState(() {
+                _dragging = true;
+                _moved = 0;
+              });
+              widget.onDragStarted();
+            },
+            onDragUpdate: (d) {
+              _moved += d.delta.distance;
+              widget.onDragMoved(d.globalPosition);
+            },
+            onDragEnd: (_) {
+              if (mounted) setState(() => _dragging = false);
+              widget.onDragEnded();
+              if (_moved < 12) widget.onMenu();
+            },
+            // The picked-up copy is drawn in the overlay, outside the page's
+            // Material, so give it the same text style and text scale.
+            feedback: Material(
+              type: MaterialType.transparency,
+              child: MediaQuery(
+                data: MediaQuery.of(context),
+                child: SizedBox(
+                  width: box.maxWidth,
+                  height: box.maxHeight,
+                  child: Transform.scale(
+                    scale: 1.06,
+                    child: Opacity(opacity: 0.92, child: widget.child),
+                  ),
                 ),
               ),
             ),
-          ),
-          childWhenDragging: null,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 160),
-            opacity: _dragging ? 0.25 : 1,
-            child: widget.child,
+            childWhenDragging: null,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 160),
+              opacity: _dragging ? 0.25 : 1,
+              child: widget.child,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Where a dragged folder can be dropped to move it between My albums
+/// and Folders. Lights up while a folder from the other section is over it.
+class _SectionDrop extends StatelessWidget {
+  const _SectionDrop({
+    required this.toMine,
+    required this.onDrop,
+    required this.child,
+    this.radius = 18,
+  });
+
+  final bool toMine;
+  final ValueChanged<AlbumSource> onDrop;
+  final Widget child;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => DragTarget<_AlbumDrag>(
+    onWillAcceptWithDetails: (d) =>
+        d.data.mine != toMine && d.data.album.customId == null,
+    onAcceptWithDetails: (d) => onDrop(d.data.album),
+    builder: (context, candidates, _) =>
+        _DropGlow(active: candidates.isNotEmpty, radius: radius, child: child),
+  );
+}
+
+class _DropGlow extends StatelessWidget {
+  const _DropGlow({
+    required this.active,
+    required this.radius,
+    required this.child,
+  });
+
+  final bool active;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: active ? 0.95 : 1,
+    duration: const Duration(milliseconds: 180),
+    curve: Curves.easeOutCubic,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: active ? context.accent : Colors.transparent,
+          width: 2.5,
+        ),
+        color: active
+            ? context.accent.withValues(alpha: 0.12)
+            : Colors.transparent,
+      ),
+      child: child,
+    ),
+  );
 }
 
 /// The grab line between the album list and the open album.
@@ -690,34 +796,17 @@ class _NewAlbumCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (AppScope.of(context).flatGrid) {
-      return GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: ColoredBox(
-          color: placeholderColor(context),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.add_rounded, size: 34, color: context.accent),
-              const SizedBox(height: 4),
-              Text(
-                'New album',
-                style: TextStyle(
-                  color: context.onGlass,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    // A plain tinted card: a live blur inside a scrolling grid is costly.
     return GestureDetector(
       onTap: onTap,
-      child: Glass(
-        radius: 26,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          color: context.onGlass.withValues(
+            alpha: context.isDark ? 0.07 : 0.05,
+          ),
+          border: Border.all(color: context.onGlass.withValues(alpha: 0.12)),
+        ),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -747,7 +836,5 @@ class _LoadingCard extends StatelessWidget {
   const _LoadingCard();
 
   @override
-  Widget build(BuildContext context) => AppScope.of(context).flatGrid
-      ? const Shimmer(radius: 0)
-      : const Shimmer(radius: 26);
+  Widget build(BuildContext context) => const Shimmer(radius: 26);
 }
