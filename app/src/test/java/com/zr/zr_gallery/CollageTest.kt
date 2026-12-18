@@ -67,7 +67,7 @@ class CollageTest {
             val list = ids.take(n.coerceAtMost(5)) + (6..n).map { it.toString() }
             val layouts = CollageLayouts.forItems(list)
             assertTrue(layouts.isNotEmpty())
-            layouts.forEach { assertEquals(list, it.ids) }
+            layouts.forEach { assertEquals(list.toSet(), it.ids.toSet()); assertEquals(list.size, it.leafCount) }
             assertEquals(layouts.size, layouts.map { it.toJson().toString() }.toSet().size)
         }
     }

@@ -1,0 +1,138 @@
+package com.zr.zr_gallery.ui.glass
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.zr.zr_gallery.ui.theme.Ink
+import com.zr.zr_gallery.ui.theme.LocalDark
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
+
+/**
+ * The screen area that glass panels blur. Each screen wraps its content in
+ * Modifier.haze(state) and provides the state here; panels drawn beside
+ * that content (never inside it) blur it with Android's own GPU blur.
+ */
+val LocalHaze = compositionLocalOf<HazeState?> { null }
+
+/** Settings > Glass blur. Off draws plain tinted panels, lighter on the GPU. */
+val LocalBlurOn = staticCompositionLocalOf { true }
+
+/**
+ * A frosted-glass panel: blurs what is behind it, adds a soft tint and a
+ * thin bright edge.
+ *
+ * [live] false keeps the glass look without a live blur, for small parts
+ * like round buttons that would otherwise each blur the screen every frame.
+ */
+@Composable
+fun Glass(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(24.dp),
+    strong: Boolean = false,
+    live: Boolean = true,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val dark = LocalDark.current
+    val blurOn = LocalBlurOn.current
+    val haze = LocalHaze.current
+    val isLive = blurOn && live && haze != null
+    val (top, bottom) = when {
+        isLive -> if (dark) {
+            Color.White.copy(alpha = if (strong) 0.14f else 0.10f) to Color.White.copy(alpha = if (strong) 0.07f else 0.035f)
+        } else {
+            Color.White.copy(alpha = if (strong) 0.78f else 0.58f) to Color.White.copy(alpha = if (strong) 0.58f else 0.36f)
+        }
+        blurOn -> if (dark) Color(0x66302F3C) to Color(0x59201F2A) else Color(0xD9FFFFFF) to Color(0xB3F4F3F8)
+        else -> if (dark) Color(0xE62A2A35) to Color(0xE61C1C24) else Color(0xF2FFFFFF) to Color(0xE6F1F1F6)
+    }
+    val edge = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)
+    val style = remember(dark, strong) {
+        HazeStyle(
+            backgroundColor = if (dark) Color(0xFF07070C) else Color(0xFFF3F2FA),
+            tints = emptyList(),
+            blurRadius = 24.dp,
+            noiseFactor = 0.06f,
+            fallbackTint = HazeTint(if (dark) Color(0xE61C1C24) else Color(0xF2F6F5FA)),
+        )
+    }
+    Box(
+        modifier
+            .then(
+                if (isLive) Modifier else Modifier.shadow(
+                    elevation = if (live) 10.dp else 4.dp,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.15f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.15f),
+                ),
+            )
+            .clip(shape)
+            .then(if (isLive) Modifier.hazeChild(haze!!, style) else Modifier)
+            .background(Brush.linearGradient(listOf(top, bottom)))
+            .border(1.dp, edge, shape),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
+}
+
+/** Round glass button with an icon. */
+@Composable
+fun GlassIconButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    active: Boolean = false,
+    tint: Color? = null,
+) {
+    Glass(
+        modifier
+            .size(size)
+            .semantics { contentDescription = label }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true),
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        shape = CircleShape,
+        live = false,
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon, contentDescription = null,
+            modifier = Modifier.size(size * 0.5f),
+            tint = tint ?: if (active) Ink.accent else Ink.onGlass,
+        )
+    }
+}
