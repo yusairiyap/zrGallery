@@ -34,6 +34,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
+import dev.chrisbanes.haze.haze
 
 /**
  * The screen area that glass panels blur. Each screen wraps its content in
@@ -45,6 +46,34 @@ val LocalHaze = compositionLocalOf<HazeState?> { null }
 /** The blur source of each screen on the stack, by its nav entry key. */
 object ScreenHaze {
     val states = androidx.compose.runtime.mutableStateMapOf<String, HazeState>()
+}
+
+/**
+ * A blur source for one screen, registered so menus and sheets opened
+ * over that screen blur it too.
+ */
+@Composable
+fun rememberScreenHaze(): HazeState {
+    val state = remember { HazeState() }
+    val entry = com.zr.zr_gallery.ui.nav.LocalEntry.current
+    androidx.compose.runtime.DisposableEffect(entry, state) {
+        val key = entry?.key
+        if (key != null) ScreenHaze.states[key] = state
+        onDispose { if (key != null && ScreenHaze.states[key] === state) ScreenHaze.states.remove(key) }
+    }
+    return state
+}
+
+/**
+ * Draws [content] as the blur source for [state]. Glass inside it must not
+ * blur that same source (it would draw itself), so inside it blurs [inner]
+ * instead: a backdrop-only source, or none for the tinted look.
+ */
+@Composable
+fun HazeSource(state: HazeState, modifier: Modifier = Modifier, inner: HazeState? = null, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.haze(state)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides inner) { content() }
+    }
 }
 
 /** Settings > Glass blur. Off draws plain tinted panels, lighter on the GPU. */
@@ -131,7 +160,6 @@ fun GlassIconButton(
                 onClick = onClick,
             ),
         shape = CircleShape,
-        live = false,
         contentAlignment = Alignment.Center,
     ) {
         Icon(

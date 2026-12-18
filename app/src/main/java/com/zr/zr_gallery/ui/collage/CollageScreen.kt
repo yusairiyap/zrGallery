@@ -96,6 +96,10 @@ import com.zr.zr_gallery.model.CollageStyle
 import com.zr.zr_gallery.model.add
 import com.zr.zr_gallery.model.removeAt
 import com.zr.zr_gallery.ui.common.AppBackdrop
+import com.zr.zr_gallery.ui.common.ExpandableBar
+import com.zr.zr_gallery.ui.glass.HazeSource
+import com.zr.zr_gallery.ui.glass.LocalHaze
+import com.zr.zr_gallery.ui.glass.rememberScreenHaze
 import com.zr.zr_gallery.ui.common.app
 import com.zr.zr_gallery.ui.glass.Glass
 import com.zr.zr_gallery.ui.glass.GlassIconButton
@@ -288,6 +292,7 @@ fun CollageScreen(route: Route.Collage) {
         }
     }
 
+    val collageHaze = rememberScreenHaze()
     val r = root
     val canvasColor = canvasColor()
     val showBars = bars || r == null
@@ -302,6 +307,9 @@ fun CollageScreen(route: Route.Collage) {
             }
         },
     ) {
+        // The collage is the blur source for its own bars and menus. Glass on
+        // the tiles (video controls) sits over photos, so it stays tinted.
+        HazeSource(collageHaze, Modifier.fillMaxSize()) {
         AppBackdrop(Modifier.fillMaxSize())
         if (canvasColor != null) Box(Modifier.fillMaxSize().background(canvasColor))
         val pad by animateDpAsState(if (r == null) 8.dp else 0.dp, label = "pad")
@@ -355,6 +363,8 @@ fun CollageScreen(route: Route.Collage) {
             }
         }
 
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides collageHaze) {
         AnimatedVisibility(showBars, Modifier.align(Alignment.TopCenter), enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it }) {
             Row(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 12.dp, end = 12.dp, top = 10.dp),
@@ -383,17 +393,18 @@ fun CollageScreen(route: Route.Collage) {
                 Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 10.dp, end = 10.dp, bottom = 16.dp),
                 RoundedCornerShape(32.dp), strong = true,
             ) {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp)) {
-                    Tool(Icons.Rounded.AddPhotoAlternate, "Add") { add() }
-                    Tool(Icons.Rounded.AutoAwesomeMosaic, "Layout") { layouts() }
-                    Tool(Icons.Rounded.Shuffle, "Shuffle") {
+                ExpandableBar(listOf<@Composable () -> Unit>(
+                    { Tool(Icons.Rounded.AddPhotoAlternate, "Add") { add() } },
+                    { Tool(Icons.Rounded.AutoAwesomeMosaic, "Layout") { layouts() } },
+                    { Tool(Icons.Rounded.Shuffle, "Shuffle") {
                         root?.let { cur -> unmuted = null; controls = null; zooms.clear(); root = cur.fillWith(cur.ids.shuffled()) }
-                    }
-                    Tool(Icons.Rounded.ScreenRotationAlt, "Rotate") { root = root?.rotated() }
-                    Tool(Icons.Rounded.Palette, "Style") { openStyle() }
-                    Tool(if (editing) Icons.Rounded.Check else Icons.Rounded.Edit, if (editing) "Done" else "Edit", active = editing) { editing = !editing }
-                }
+                    } },
+                    { Tool(Icons.Rounded.ScreenRotationAlt, "Rotate") { root = root?.rotated() } },
+                    { Tool(Icons.Rounded.Palette, "Style") { openStyle() } },
+                    { Tool(if (editing) Icons.Rounded.Check else Icons.Rounded.Edit, if (editing) "Done" else "Edit", active = editing) { editing = !editing } },
+                ), Modifier.padding(6.dp))
             }
+        }
         }
     }
 }
@@ -401,7 +412,7 @@ fun CollageScreen(route: Route.Collage) {
 @Composable
 private fun Tool(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.width(64.dp).clip(RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
             .background(if (active) Ink.accent.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

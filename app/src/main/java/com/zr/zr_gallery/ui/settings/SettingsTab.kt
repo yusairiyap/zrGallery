@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -191,7 +192,7 @@ fun SettingsTab() {
         val wide = maxWidth >= 720.dp
         val list: @Composable (Modifier) -> Unit = { mod ->
             LazyColumn(mod, contentPadding = PaddingValues(bottom = navClearance())) {
-                item { PageTitle("Settings") }
+                item { PageTitle("Settings", modifier = Modifier.padding(horizontal = 16.dp)) }
                 item {
                     Glass(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), strong = true) {
                         Column(Modifier.padding(vertical = 6.dp)) {
@@ -663,16 +664,17 @@ private fun HiddenAlbumsSheet() {
 private fun GridStylePicker() {
     val s = app.settings
     androidx.compose.foundation.layout.Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+        // Both cards take the height of the taller one.
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         for ((value, label, hint) in listOf(
-            Triple("glass", "Rounded", "Soft corners, small gaps"),
-            Triple("flat", "Edge to edge", "Photo and video grids with no gaps or borders"),
+            Triple("glass", "Rounded", "Soft corners and small gaps"),
+            Triple("flat", "Edge to edge", "Photos touch, with a hairline between"),
         )) {
             val on = s.gridStyle == value
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
                     .background(if (on) Ink.accent.copy(alpha = 0.14f) else Color.Transparent)
                     .border(if (on) 2.dp else 1.dp, if (on) Ink.accent else Ink.muted.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
                     .clickable { s.setGridStyle(value) }.padding(10.dp),
@@ -692,7 +694,7 @@ private fun GridPreview(flat: Boolean, modifier: Modifier) {
     val a = Ink.accent
     val t = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
     Canvas(modifier.clip(RoundedCornerShape(if (flat) 4.dp else 10.dp))) {
-        val gap = if (flat) 0f else 4.dp.toPx()
+        val gap = if (flat) 1f else 4.dp.toPx()
         val side = (size.width - gap * 2) / 3
         for (i in 0 until 9) {
             val c = lerp(a, t, (i % 4) / 3f).copy(alpha = 0.35f + (i % 3) * 0.2f)

@@ -102,6 +102,7 @@ import com.zr.zr_gallery.ui.common.app
 import com.zr.zr_gallery.ui.common.deleteFiles
 import com.zr.zr_gallery.ui.common.dragOut
 import com.zr.zr_gallery.ui.common.holdToPeek
+import com.zr.zr_gallery.ui.common.ExpandableBar
 import com.zr.zr_gallery.ui.common.itemSortEntries
 import com.zr.zr_gallery.ui.common.moveOrCopyFiles
 import com.zr.zr_gallery.ui.common.pinchColumns
@@ -255,47 +256,48 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp).widthIn(max = 640.dp),
                     shape = RoundedCornerShape(32.dp), strong = true,
                 ) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        ActionButton(Icons.Rounded.DashboardCustomize, "Collage") {
+                    val actions = buildList<@Composable () -> Unit> {
+                        add { ActionButton(Icons.Rounded.DashboardCustomize, "Collage") {
                             val ids = selectedItems().map { it.key }; selected.clear(); nav.push(Route.Collage(ids = ids))
-                        }
-                        ActionButton(Icons.Rounded.Slideshow, "Slideshow") { nav.push(Route.Slideshow(selectedItems())) }
-                        ActionButton(Icons.Rounded.Favorite, "Favorite") {
+                        } }
+                        add { ActionButton(Icons.Rounded.Slideshow, "Slideshow") { nav.push(Route.Slideshow(selectedItems())) } }
+                        add { ActionButton(Icons.Rounded.Favorite, "Favorite") {
                             val ids = selectedItems().map { it.key }
                             settings.setFavorites(ids, !ids.all(settings::isFavorite)); selected.clear()
-                        }
-                        if (!inVault) ActionButton(Icons.Rounded.PhotoAlbum, "Album") {
+                        } }
+                        if (!inVault) add { ActionButton(Icons.Rounded.PhotoAlbum, "Album") {
                             scope.launch { if (addToAlbum(overlays, selectedItems())) selected.clear() }
-                        }
+                        } }
                         if (customId != null) {
-                            ActionButton(Icons.Rounded.DriveFileMove, "Move") {
+                            add { ActionButton(Icons.Rounded.DriveFileMove, "Move") {
                                 scope.launch { if (addToAlbum(overlays, selectedItems(), customId, move = true)) selected.clear() }
-                            }
-                            ActionButton(Icons.Rounded.RemoveCircleOutline, "Remove") {
+                            } }
+                            add { ActionButton(Icons.Rounded.RemoveCircleOutline, "Remove") {
                                 settings.removeFromAlbum(customId, selectedItems().map { it.key })
                                 overlays.toast("Removed from album. The files are untouched.")
                                 selected.clear()
-                            }
+                            } }
                         }
                         val folderId = if (source.isFolder) source.id else null
-                        ActionButton(Icons.Outlined.DriveFileMove, "Move file") {
+                        add { ActionButton(Icons.Outlined.DriveFileMove, "Move file") {
                             scope.launch { if (moveOrCopyFiles(overlays, selectedItems(), true, folderId) > 0) selected.clear() }
-                        }
-                        ActionButton(Icons.Rounded.FileCopy, "Copy file") {
+                        } }
+                        add { ActionButton(Icons.Rounded.FileCopy, "Copy file") {
                             scope.launch { if (moveOrCopyFiles(overlays, selectedItems(), false, folderId) > 0) selected.clear() }
-                        }
-                        ActionButton(Icons.Rounded.Delete, "Delete") {
+                        } }
+                        add { ActionButton(Icons.Rounded.Delete, "Delete") {
                             scope.launch { if (deleteFiles(overlays, selectedItems()).isNotEmpty()) selected.clear() }
-                        }
-                        if (selected.size == 1) ActionButton(Icons.Rounded.Wallpaper, "Background") {
+                        } }
+                        if (selected.size == 1) add { ActionButton(Icons.Rounded.Wallpaper, "Background") {
                             settings.setBackground(source.id, selected.first()); selected.clear()
-                        }
-                        ActionButton(if (inVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, if (inVault) "Unhide" else "Hide") {
+                        } }
+                        add { ActionButton(if (inVault) Icons.Rounded.LockOpen else Icons.Rounded.Lock, if (inVault) "Unhide" else "Hide") {
                             settings.setAssetsHidden(selectedItems().map { it.key }, !inVault)
                             overlays.toast(if (inVault) "Moved out of the vault" else "Moved to the vault")
                             selected.clear()
-                        }
+                        } }
                     }
+                    ExpandableBar(actions, Modifier.padding(horizontal = 6.dp, vertical = 6.dp))
                 }
             }
         },
@@ -306,7 +308,8 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             val masonry = settings.masonry && !arranging
             val flat = settings.gridStyle == "flat"
             val side = if (flat) 0.dp else if (masonry) 10.dp else 6.dp
-            val gap = if (flat) 0.dp else 4.dp
+            // Edge to edge still keeps a hairline between photos so they read apart.
+            val gap = if (flat) 1.dp else 4.dp
             val radius = if (flat) 0 else 12
             val d = LocalDensity.current
             val cellPx = with(d) { ((maxWidth - side * 2) / columns).roundToPx() }
@@ -389,7 +392,8 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     ) {
                         item(span = StaggeredGridItemSpan.FullLine, key = "header") { header() }
                         itemsIndexed(visible, key = { _, it -> it.key }) { i, item ->
-                            tile(i, item, Modifier.aspectRatio(item.ratio.coerceIn(0.4f, 2.5f)))
+                            // animateItem: tiles glide to their new places when a pinch changes the columns.
+                            tile(i, item, Modifier.animateItem().aspectRatio(item.ratio.coerceIn(0.4f, 2.5f)))
                         }
                         item(span = StaggeredGridItemSpan.FullLine, key = "footer") { footer() }
                     }
@@ -402,7 +406,7 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                         userScrollEnabled = !pinching,
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "header") { header() }
-                        itemsIndexed(visible, key = { _, it -> it.key }) { i, item -> tile(i, item, Modifier.aspectRatio(1f)) }
+                        itemsIndexed(visible, key = { _, it -> it.key }) { i, item -> tile(i, item, Modifier.animateItem().aspectRatio(1f)) }
                         item(span = { GridItemSpan(maxLineSpan) }, key = "footer") { footer() }
                     }
                 }
@@ -414,7 +418,7 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
 @Composable
 fun ActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, null, tint = Ink.accent, modifier = Modifier.size(24.dp))

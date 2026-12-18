@@ -54,6 +54,8 @@ import com.zr.zr_gallery.data.AppSettings
 import com.zr.zr_gallery.ui.glass.Glass
 import com.zr.zr_gallery.ui.glass.LocalHaze
 import com.zr.zr_gallery.ui.glass.ScreenHaze
+import com.zr.zr_gallery.ui.glass.HazeSource
+import com.zr.zr_gallery.ui.glass.rememberScreenHaze
 import com.zr.zr_gallery.ui.glass.MenuEntry
 import com.zr.zr_gallery.ui.theme.Ink
 import dev.chrisbanes.haze.HazeState
@@ -90,22 +92,15 @@ fun GlassScreen(
     bars: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val state = remember { HazeState() }
-    // Menus and sheets open above the screen on top, so they blur that one.
-    val entry = com.zr.zr_gallery.ui.nav.LocalEntry.current
-    androidx.compose.runtime.DisposableEffect(entry, state) {
-        val key = entry?.key
-        if (key != null) ScreenHaze.states[key] = state
-        onDispose { if (key != null && ScreenHaze.states[key] === state) ScreenHaze.states.remove(key) }
-    }
+    // Two blur sources: the whole screen for the bars on top, and the
+    // backdrop alone for glass inside the content (titles, cards, chips),
+    // so every panel gets the same frosted look without blurring itself.
+    val state = rememberScreenHaze()
+    val backdrop = remember { HazeState() }
     Box(modifier.fillMaxSize()) {
-        // Glass inside the blurred area must not blur that same area (it
-        // would draw itself), so it gets the tinted look instead.
-        CompositionLocalProvider(LocalHaze provides null) {
-            Box(Modifier.fillMaxSize().haze(state)) {
-                background()
-                content()
-            }
+        HazeSource(state, Modifier.fillMaxSize(), inner = backdrop) {
+            Box(Modifier.fillMaxSize().haze(backdrop)) { background() }
+            content()
         }
         CompositionLocalProvider(LocalHaze provides state) { bars() }
     }
@@ -131,7 +126,8 @@ fun PageTitle(
 ) {
     val narrow = LocalWidthDp.current < 360f
     Row(
-        modifier.fillMaxWidth().padding(start = 20.dp, top = statusTop() + 18.dp, end = 16.dp, bottom = 14.dp),
+        // No side padding: the title lines up with the content edge of whatever list it sits in.
+        modifier.fillMaxWidth().padding(top = statusTop() + 18.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

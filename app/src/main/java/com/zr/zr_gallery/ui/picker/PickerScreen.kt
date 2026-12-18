@@ -79,6 +79,10 @@ fun PickerScreen(route: Route.Picker) {
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f * t))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { nav.pop() },
         )
+        // The sheet blurs the screen it opened over.
+        val below = nav.entries.takeWhile { it.key != entry?.key }.asReversed()
+            .firstNotNullOfOrNull { com.zr.zr_gallery.ui.glass.ScreenHaze.states[it.key] }
+        androidx.compose.runtime.CompositionLocalProvider(com.zr.zr_gallery.ui.glass.LocalHaze provides below) {
         Glass(
             Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.systemBars)
                 .padding(8.dp).widthIn(max = 760.dp).fillMaxWidth().fillMaxHeight(0.9f)
@@ -119,5 +123,6 @@ fun PickerScreen(route: Route.Picker) {
             }
         }
         Spacer(Modifier.width(0.dp))
+        }
     }
 }

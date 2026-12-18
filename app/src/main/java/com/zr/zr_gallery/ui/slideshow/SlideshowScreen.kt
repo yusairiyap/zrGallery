@@ -114,6 +114,7 @@ fun SlideshowScreen(route: Route.Slideshow) {
     DisposableEffect(music) { onDispose { music?.release() } }
     LaunchedEffect(paused) { music?.playWhenReady = !paused }
 
+    val slideHaze = com.zr.zr_gallery.ui.glass.rememberScreenHaze()
     fun next() { index = (index + 1) % items.size; step++ }
     fun previous() { index = (index - 1 + items.size) % items.size; step++ }
 
@@ -126,10 +127,14 @@ fun SlideshowScreen(route: Route.Slideshow) {
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { chrome = !chrome } }) {
-        Crossfade(step to current, animationSpec = tween(900), label = "slide") { (s, item) ->
-            if (item.isVideo) SlideVideo(item, muted = music != null, paused = paused, onEnded = { if (s == step) next() })
-            else KenBurns(item, seed = s, enabled = settings.kenBurns && !paused, durationMs = (settings.slideSeconds * 1000).toInt() + 900)
+        // The slides are the blur source for the controls on top.
+        com.zr.zr_gallery.ui.glass.HazeSource(slideHaze, Modifier.fillMaxSize()) {
+            Crossfade(step to current, animationSpec = tween(900), label = "slide") { (s, item) ->
+                if (item.isVideo) SlideVideo(item, muted = music != null, paused = paused, onEnded = { if (s == step) next() })
+                else KenBurns(item, seed = s, enabled = settings.kenBurns && !paused, durationMs = (settings.slideSeconds * 1000).toInt() + 900)
+            }
         }
+        androidx.compose.runtime.CompositionLocalProvider(com.zr.zr_gallery.ui.glass.LocalHaze provides slideHaze) {
         AnimatedVisibility(chrome, Modifier.fillMaxSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(14.dp)) {
                 Row(Modifier.fillMaxWidth().align(Alignment.TopCenter), verticalAlignment = Alignment.CenterVertically) {
@@ -149,6 +154,7 @@ fun SlideshowScreen(route: Route.Slideshow) {
                     }
                 }
             }
+        }
         }
     }
 }

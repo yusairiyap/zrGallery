@@ -219,9 +219,13 @@ fun LoopingVideo(item: MediaItem, modifier: Modifier = Modifier, crop: Boolean =
 @Composable
 fun VideoSurface(player: Player, modifier: Modifier = Modifier, crop: Boolean = false, fallback: MediaItem? = null) {
     var video by remember(player) { mutableStateOf(player.videoSize) }
+    // Keep the still on top until the first frame is really drawn, so a
+    // new video never shows an empty surface for a moment.
+    var drawn by remember(player) { mutableStateOf(false) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) { video = videoSize }
+            override fun onRenderedFirstFrame() { drawn = true }
         }
         player.addListener(l)
         onDispose { player.removeListener(l) }
@@ -229,9 +233,6 @@ fun VideoSurface(player: Player, modifier: Modifier = Modifier, crop: Boolean = 
     BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val vw = video.width * video.pixelWidthHeightRatio
         val vh = video.height.toFloat()
-        if (vw <= 0f || vh <= 0f) {
-            if (fallback != null) ThumbImage(fallback, 512, Modifier.fillMaxSize(), if (crop) ContentScale.Crop else ContentScale.Fit)
-        }
         val bw = constraints.maxWidth.toFloat()
         val bh = constraints.maxHeight.toFloat()
         val ratio = if (vw > 0 && vh > 0) vw / vh else bw / bh.coerceAtLeast(1f)
@@ -244,6 +245,7 @@ fun VideoSurface(player: Player, modifier: Modifier = Modifier, crop: Boolean = 
             onRelease = { player.clearVideoTextureView(it) },
             modifier = with(d) { Modifier.requiredSize(w.toDp(), h.toDp()) },
         )
+        if (!drawn && fallback != null) ThumbImage(fallback, 512, Modifier.fillMaxSize(), if (crop) ContentScale.Crop else ContentScale.Fit)
     }
 }
 

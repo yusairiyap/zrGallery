@@ -345,12 +345,21 @@ fun VideoPage(
 
 private val speeds = listOf(0.5f, 1f, 1.5f, 2f)
 
+/** Frames of the last few videos, so the strip doesn't load again each time it shows. */
+private val filmCache = object : LinkedHashMap<String, androidx.compose.runtime.snapshots.SnapshotStateList<ImageBitmap?>>(4, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, androidx.compose.runtime.snapshots.SnapshotStateList<ImageBitmap?>>?) = size > 3
+}
+
 /** A slim strip of the video's frames that works as its timeline. Drag or tap to scrub. */
 @Composable
 fun FilmScrubber(item: MediaItem, position: Long, duration: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
     val ctx = LocalContext.current
-    val frames = remember(item.key) { mutableStateListOf<ImageBitmap?>().apply { repeat(10) { add(null) } } }
+    // Kept across the controls hiding and showing; made again only for another video.
+    val frames = remember(item.key) {
+        filmCache.getOrPut(item.key) { mutableStateListOf<ImageBitmap?>().apply { repeat(10) { add(null) } } }
+    }
     LaunchedEffect(item.key) {
+        if (frames.none { it == null }) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             try {
                 val r = MediaMetadataRetriever()
@@ -358,6 +367,7 @@ fun FilmScrubber(item: MediaItem, position: Long, duration: Long, modifier: Modi
                 val total = (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: item.durationMs).coerceAtLeast(1)
                 for (i in 0 until 10) {
                     val t = total * (2 * i + 1) / 20
+                    if (frames[i] != null) continue
                     val b = r.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 160, 160)
                     if (b != null) withContext(Dispatchers.Main) { frames[i] = b.asImageBitmap() }
                 }

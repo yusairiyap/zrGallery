@@ -64,6 +64,12 @@ fun AlbumCard(
     lifted: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    /**
+     * Gestures that must see touches before the click does, like a drag
+     * handle. Put here, not in [modifier]: the click would otherwise take the
+     * hold first and the drag would never start.
+     */
+    handle: Modifier = Modifier,
 ) {
     val lib = rememberLibrary()
     val settings = app.settings
@@ -78,7 +84,8 @@ fun AlbumCard(
             .shadow(if (lifted) 18.dp else 8.dp, RoundedCornerShape(26.dp), ambientColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f), spotColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f))
             .border(2.5.dp, border, RoundedCornerShape(26.dp))
             .clip(shape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .then(handle),
     ) {
         val first = items.firstOrNull()
         when {

@@ -220,7 +220,7 @@ fun AlbumsTab() {
                     PageTitle(
                         "zrGallery",
                         if (!lib.loaded) "Loading…" else "${mine.size} albums · ${folders.size} folders",
-                        Modifier.holdToPeek(setPeek).padding(horizontal = 0.dp),
+                        Modifier.holdToPeek(setPeek),
                     ) {
                         GlassIconButton(Icons.Rounded.Sort, "Sort", {
                             overlays.menu(sortAnchor.rect, albumSortEntries(settings) + MenuEntry.Divider + itemSortEntries(settings))
@@ -241,15 +241,16 @@ fun AlbumsTab() {
                     ReorderableItem(reorder, a.id) { dragging ->
                         AlbumCard(
                             a,
-                            // Hold and let go for the album's actions; hold and move to reorder.
-                            Modifier.aspectRatio(0.82f).longPressDraggableHandle(
-                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
-                            ),
+                            Modifier.aspectRatio(0.82f),
                             selected = wide && selectedId == a.id,
                             lifted = dragging,
                             onClick = { open(a) },
                             onLongClick = {},
+                            // Hold and let go for the album's actions; hold and move to reorder.
+                            handle = Modifier.longPressDraggableHandle(
+                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
+                            ),
                         )
                     }
                 }
@@ -262,15 +263,16 @@ fun AlbumsTab() {
                     ReorderableItem(reorder, a.id) { dragging ->
                         AlbumCard(
                             a,
-                            // Hold and let go for the album's actions; hold and move to reorder.
-                            Modifier.aspectRatio(0.82f).longPressDraggableHandle(
-                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
-                            ),
+                            Modifier.aspectRatio(0.82f),
                             selected = wide && selectedId == a.id,
                             lifted = dragging,
                             onClick = { open(a) },
                             onLongClick = {},
+                            // Hold and let go for the album's actions; hold and move to reorder.
+                            handle = Modifier.longPressDraggableHandle(
+                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
+                            ),
                         )
                     }
                 }
@@ -332,7 +334,7 @@ fun AlbumsTab() {
 
 @Composable
 internal fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 6.dp, top = 6.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink.onGlass, modifier = Modifier.weight(1f))
         trailing()
     }
