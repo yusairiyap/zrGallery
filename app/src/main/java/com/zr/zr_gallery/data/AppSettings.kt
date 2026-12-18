@@ -75,6 +75,8 @@ class AppSettings(context: Context) {
     var glassBlur by mutableStateOf(true); private set
     /** Photos and albums fade out softly at the top and bottom while scrolling. */
     var softEdges by mutableStateOf(true); private set
+    /** With Glass blur on: drop the blur around a playing video, bring it back on pause. */
+    var videoNoBlur by mutableStateOf(true); private set
     var collageFolderId by mutableStateOf<String?>(null); private set
     var snapFolderId by mutableStateOf<String?>(null); private set
     var albumPaneWidth by mutableStateOf(420.0); private set
@@ -144,6 +146,7 @@ class AppSettings(context: Context) {
         pinnedAlbums = list("pinnedAlbums")
         glassBlur = bool("glassBlur", true)
         softEdges = bool("softEdges", true)
+        videoNoBlur = bool("videoNoBlur", true)
         collageFolderId = string("collageFolderId")
         snapFolderId = string("snapFolderId")
         albumPaneWidth = double("albumPaneWidth", 420.0)
@@ -204,6 +207,8 @@ class AppSettings(context: Context) {
     fun setHighRefresh(v: Boolean) { highRefresh = v; put("highRefresh", v) }
     @JvmName("changeGlassBlur")
     fun setGlassBlur(v: Boolean) { glassBlur = v; put("glassBlur", v) }
+    @JvmName("changeVideoNoBlur")
+    fun setVideoNoBlur(v: Boolean) { videoNoBlur = v; put("videoNoBlur", v) }
     @JvmName("changeSoftEdges")
     fun setSoftEdges(v: Boolean) { softEdges = v; put("softEdges", v) }
     @JvmName("changeAppBackground")
@@ -462,7 +467,7 @@ class AppSettings(context: Context) {
             "slideSeconds", "kenBurns", "highRefresh", "musicId", "musicTitle",
             "backgrounds", "favorites", "hiddenAlbums", "hiddenAssets", "collages",
             "customAlbums", "collageFolders", "listHiddenAlbums", "folderOrder",
-            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "collageFolderId",
+            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "videoNoBlur", "collageFolderId",
             "snapFolderId", "albumPaneWidth", "accentColor", "appBackground",
             "videoSwipeCloses", "videoSwipePages", "font", "showFolders",
         )

@@ -82,6 +82,13 @@ fun HazeSource(state: HazeState, modifier: Modifier = Modifier, inner: HazeState
  */
 val LocalGlassAlpha = compositionLocalOf<() -> Float> { { 1f } }
 
+/**
+ * How much of the live blur to show, 0 to 1. The viewer eases it to 0 while a
+ * video plays (Settings > Videos) and back to 1 on pause. At 0 the blur is
+ * dropped altogether, so it costs nothing.
+ */
+val LocalBlurLevel = compositionLocalOf<androidx.compose.runtime.State<Float>?> { null }
+
 /** Settings > Glass blur. Off draws plain tinted panels, lighter on the GPU. */
 val LocalBlurOn = staticCompositionLocalOf { true }
 
@@ -104,15 +111,22 @@ fun Glass(
     val dark = LocalDark.current
     val blurOn = LocalBlurOn.current
     val haze = LocalHaze.current
-    val isLive = blurOn && live && haze != null
+    val level = LocalBlurLevel.current?.value ?: 1f
+    val isLive = blurOn && live && haze != null && level > 0f
     val glassAlpha = LocalGlassAlpha.current
     // A darker shade over the blur keeps text readable on bright photos.
     // With Glass blur off, panels are fully opaque.
     val (top, bottom) = when {
-        isLive -> if (dark) {
-            Color(0xFF1B1A24).copy(alpha = if (strong) 0.66f else 0.56f) to Color(0xFF111018).copy(alpha = if (strong) 0.74f else 0.64f)
-        } else {
-            Color.White.copy(alpha = if (strong) 0.86f else 0.72f) to Color(0xFFF6F5FA).copy(alpha = if (strong) 0.76f else 0.58f)
+        isLive -> {
+            val live2 = if (dark) {
+                Color(0xFF1B1A24).copy(alpha = if (strong) 0.66f else 0.56f) to Color(0xFF111018).copy(alpha = if (strong) 0.74f else 0.64f)
+            } else {
+                Color.White.copy(alpha = if (strong) 0.86f else 0.72f) to Color(0xFFF6F5FA).copy(alpha = if (strong) 0.76f else 0.58f)
+            }
+            // While the blur eases away, the tint thickens to the no-blur look.
+            val plain = if (dark) Color(0xBF24232E) to Color(0xCC17161F) else Color(0xE6FFFFFF) to Color(0xD1F4F3F8)
+            if (level >= 1f) live2
+            else androidx.compose.ui.graphics.lerp(plain.first, live2.first, level) to androidx.compose.ui.graphics.lerp(plain.second, live2.second, level)
         }
         blurOn -> if (dark) Color(0xBF24232E) to Color(0xCC17161F) else Color(0xE6FFFFFF) to Color(0xD1F4F3F8)
         else -> if (dark) Color(0xFF25242F) to Color(0xFF1A1922) else Color(0xFFFFFFFF) to Color(0xFFF1F1F6)
@@ -142,7 +156,7 @@ fun Glass(
                 ),
             )
             .clip(shape)
-            .then(if (isLive) Modifier.hazeChild(haze!!, style) { alpha = glassAlpha().coerceIn(0f, 1f) } else Modifier)
+            .then(if (isLive) Modifier.hazeChild(haze!!, style) { alpha = (glassAlpha() * level).coerceIn(0f, 1f) } else Modifier)
             .background(Brush.linearGradient(listOf(top, bottom)))
             .border(1.dp, edge, shape),
         contentAlignment = contentAlignment,

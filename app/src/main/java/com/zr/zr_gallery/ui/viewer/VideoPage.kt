@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.DisposableEffect
@@ -130,6 +131,7 @@ fun VideoPage(
     onLockChanged: (Boolean) -> Unit,
     onDismissDrag: (Float) -> Unit,
     onDismissEnd: (Float) -> Unit,
+    onPlayingChanged: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val settings = app.settings
@@ -147,12 +149,15 @@ fun VideoPage(
     var muted by remember { mutableStateOf(sessionMuted) }
     var hint by remember { mutableStateOf<Pair<ImageVector, String>?>(null) }
     var hintId by remember { mutableLongStateOf(0L) }
+    // Kept after the chip starts hiding, so it fades out with its words.
+    var lastHint by remember { mutableStateOf<Pair<ImageVector, String>?>(null) }
     var flash by remember { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
     val activity = ctx.findActivity()
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
-    fun showHint(icon: ImageVector, text: String) { hint = icon to text; hintId++ }
+    fun showHint(icon: ImageVector, text: String) { hint = icon to text; lastHint = icon to text; hintId++ }
+    val playingCallback by rememberUpdatedState(onPlayingChanged)
     LaunchedEffect(hintId) { if (hint != null) { delay(700); hint = null } }
 
     fun lock() = onLockChanged(zoomed || (playing && !settings.videoSwipePages))
@@ -197,6 +202,7 @@ fun VideoPage(
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                playingCallback(isPlaying)
                 if (isPlaying) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else if (onScreen) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 lock()
@@ -225,7 +231,10 @@ fun VideoPage(
         pl.seekTo((pl.currentPosition + sec * 1000L).coerceIn(0L, duration))
         showHint(if (sec > 0) Icons.Rounded.Forward10 else Icons.Rounded.Replay10, "${if (sec > 0) "+" else ""}${sec}s")
     }
-    fun setMute(m: Boolean) { muted = m; sessionMuted = m; player?.volume = if (m) 0f else 1f }
+    fun setMute(m: Boolean) {
+        muted = m; sessionMuted = m; player?.volume = if (m) 0f else 1f
+        showHint(if (m) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (m) "Muted" else "Sound on")
+    }
     fun snap() {
         val at = player?.currentPosition ?: return
         flash = true
@@ -319,8 +328,16 @@ fun VideoPage(
             }
         }
         if (flash) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.5f)))
-        hint?.let { (icon, text) ->
-            Glass(Modifier.align(Alignment.Center), RoundedCornerShape(22.dp)) {
+        androidx.compose.animation.AnimatedVisibility(
+            hint != null,
+            Modifier.align(Alignment.Center),
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+                androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 700f), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) +
+                androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(220), targetScale = 0.9f),
+        ) {
+            val (icon, text) = hint ?: lastHint ?: return@AnimatedVisibility
+            Glass(shape = RoundedCornerShape(22.dp)) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, null, tint = Ink.onGlass)
                     Spacer(Modifier.width(10.dp))
@@ -357,9 +374,11 @@ fun VideoPage(
                             MenuEntry.Item(if (muted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, if (muted) "Sound on" else "Mute") { setMute(!muted) },
                             MenuEntry.Item(Icons.Rounded.Repeat, "Loop", checked = loop) {
                                 loop = !loop; player?.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                                showHint(if (loop) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (loop) "Loop on" else "Loop off")
                             },
                             MenuEntry.Choices(Icons.Rounded.Speed, "Speed", speeds.map { "${it}x".replace(".0x", "x") }, speeds.indexOf(speed).coerceAtLeast(0)) {
                                 speed = speeds[it]; player?.playbackParameters = PlaybackParameters(speed)
+                                showHint(Icons.Rounded.Speed, "${speed}x".replace(".0x", "x"))
                             },
                         ))
                     }, Modifier.anchor(menuAnchor), size = 36.dp)

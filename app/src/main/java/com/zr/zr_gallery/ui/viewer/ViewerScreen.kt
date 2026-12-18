@@ -137,6 +137,7 @@ fun ViewerScreen(route: Route.Viewer) {
     val index = pager.currentPage.coerceIn(0, items.lastIndex)
     val current = items[index]
     var chrome by remember { mutableStateOf(true) }
+    var videoPlaying by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
     val dismiss = remember { Animatable(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -163,6 +164,8 @@ fun ViewerScreen(route: Route.Viewer) {
         onDispose { window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) } }
     }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { locked = false } }
+    // A new page starts with the blur back; its video reports when it plays.
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { videoPlaying = false } }
 
     fun drop() {
         items.removeAt(index)
@@ -179,6 +182,14 @@ fun ViewerScreen(route: Route.Viewer) {
         // The photo is the blur source for the bars and for menus opened here.
         // Glass drawn inside the source (the video controls) must not blur
         // the source itself, or it draws itself over and over.
+        // Settings > Videos can drop the blur around a playing video to save
+        // battery; it eases back in on pause.
+        val blurLevel = androidx.compose.animation.core.animateFloatAsState(
+            if (settings.glassBlur && settings.videoNoBlur && videoPlaying) 0f else 1f,
+            tween(450), label = "video blur",
+        )
+        // The photo stays the blur source (menus opened here still blur it);
+        // only the bars stop blurring, which is where the cost is.
         Box(Modifier.fillMaxSize().haze(hazeState)) { CompositionLocalProvider(LocalHaze provides null) {
         Box(Modifier.fillMaxSize().background(base.copy(alpha = (1f - away * 1.2f).coerceIn(0f, 1f))))
 
@@ -214,6 +225,7 @@ fun ViewerScreen(route: Route.Viewer) {
                     onToggleChrome = { chrome = !chrome },
                     onLockChanged = { if (i == pager.currentPage) locked = it },
                     onDismissDrag = onDismissDrag, onDismissEnd = onDismissEnd,
+                    onPlayingChanged = { if (i == pager.settledPage) videoPlaying = it },
                 )
             } else {
                 ZoomImage(item, onTap = { chrome = !chrome }, onZoom = { if (i == pager.currentPage) locked = it },
@@ -222,7 +234,7 @@ fun ViewerScreen(route: Route.Viewer) {
         }
 
         } }
-        CompositionLocalProvider(LocalHaze provides hazeState) {
+        CompositionLocalProvider(LocalHaze provides hazeState, com.zr.zr_gallery.ui.glass.LocalBlurLevel provides blurLevel) {
         // Top bar.
         AnimatedVisibility(chromeShown, enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it }) {
             TopBar(

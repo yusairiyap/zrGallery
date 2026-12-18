@@ -25,18 +25,24 @@ fun Modifier.pinchColumns(columns: Int, min: Int, max: Int, onColumns: (Int) -> 
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var zoom = 1f
-            var current = cols
             var active = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressed = event.changes.count { it.pressed }
                 if (pressed == 0) break
-                if (pressed >= 2) {
-                    if (!active) { active = true; pinching(true) }
-                    zoom *= event.calculateZoom()
-                    if (zoom > 1.28f && current > min) { current--; change(current); zoom = 1f }
-                    else if (zoom < 0.78f && current < max) { current++; change(current); zoom = 1f }
-                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                if (pressed >= 2 && !active) { active = true; pinching(true) }
+                if (active) {
+                    if (pressed >= 2) {
+                        zoom *= event.calculateZoom()
+                        // Always step from the columns on screen now, so a step
+                        // never repeats or goes the wrong way.
+                        val now = cols
+                        if (zoom > 1.18f && now > min) { change(now - 1); zoom = 1f }
+                        else if (zoom < 0.85f && now < max) { change(now + 1); zoom = 1f }
+                    }
+                    // Once it's a pinch, every touch is ours until all fingers lift:
+                    // no scroll jump, no long press on a tile underneath.
+                    event.changes.forEach { it.consume() }
                 }
             }
             if (active) pinching(false)

@@ -354,8 +354,19 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     radius = radius,
                 )
             }
+            // Wide screens show more columns than the saved setting, so a pinch
+            // asks for one more or fewer on screen and saves whichever setting
+            // gives the nearest count in that direction.
+            val minCols = gridColumnsFor(1, widthDp)
+            val maxCols = gridColumnsFor(8, widthDp)
             val gridMod = Modifier.fillMaxSize().alpha(gridAlpha)
-                .pinchColumns(columns, 1, 8, { settings.setColumns(it) }, { pinching = it })
+                .pinchColumns(columns, minCols, maxCols, { target ->
+                    val fewer = target < columns
+                    (1..8).map { it to gridColumnsFor(it, widthDp) }
+                        .filter { (_, shown) -> if (fewer) shown < columns else shown > columns }
+                        .minByOrNull { (_, shown) -> kotlin.math.abs(shown - target) }
+                        ?.let { (p, _) -> settings.setColumns(p) }
+                }, { pinching = it })
             val pad = PaddingValues(horizontal = side)
             when {
                 arranging && customId != null -> {

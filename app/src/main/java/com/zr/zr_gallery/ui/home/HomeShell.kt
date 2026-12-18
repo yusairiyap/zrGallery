@@ -101,7 +101,7 @@ fun HomeShell() {
                     }
                 })
             }
-            val slide = Modifier.graphicsLayer {
+            val slide = if (tablet) Modifier else Modifier.graphicsLayer {
                 val h = hide
                 if (tablet) translationX = -(size.width + 40.dp.toPx()) * h
                 else translationY = (size.height + 60.dp.toPx()) * h

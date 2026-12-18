@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BuildCircle
@@ -794,6 +795,8 @@ private fun VideoItems() {
         s.videoSwipeCloses, s::setVideoSwipeCloses)
     SwitchRow(Icons.Rounded.Swipe, "Swipe sideways for next or previous", "Off: a sideways swipe moves through the video",
         s.videoSwipePages, s::setVideoSwipePages)
+    if (s.glassBlur) SwitchRow(Icons.Rounded.BlurOff, "No blur while playing", "Saves battery. The frosted panels come back when you pause",
+        s.videoNoBlur, s::setVideoNoBlur)
 }
 
 @Composable
