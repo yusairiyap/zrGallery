@@ -62,7 +62,7 @@ app/src/main/java/com/zr/zr_gallery/
     viewer/                 Full-screen pager, zoom and twist, video player, timeline strip
     collage/                Live collage editor, collage tab, export to PNG
     smart/, vault/, slideshow/, picker/, settings/
-app/src/test/               Collage tree, layouts and settings tests
+app/src/test/               Collage tree and layout tests
 ```
 
 Thumbnails come from `ContentResolver.loadThumbnail` at the size each tile
