@@ -252,7 +252,8 @@ fun SettingsPageScreen(category: String) {
     ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = statusTop() + 72.dp)
+                // Same side gap as the main Settings list, so the cards line up.
+                .padding(start = 12.dp, end = 12.dp, top = statusTop() + 72.dp)
                 .navigationBarsPadding().padding(bottom = 24.dp),
         ) {
             Section { CategoryItems(cat.id) }
