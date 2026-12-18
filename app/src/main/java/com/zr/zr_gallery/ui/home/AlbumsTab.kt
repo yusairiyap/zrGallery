@@ -186,6 +186,13 @@ fun AlbumsTab() {
     }
 
     var movedInDrag by remember { mutableStateOf(false) }
+    // The last group change while dragging, told once the card is let go.
+    var crossed by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    fun dropped(a: AlbumSource) {
+        if (!movedInDrag) albumMenu(a)
+        crossed?.let { (name, toMine) -> overlays.toast(if (toMine) "$name is in My albums" else "$name is back in Folders") }
+        crossed = null
+    }
     val list: @Composable (Modifier) -> Unit = { mod ->
         BoxWithConstraints(mod) {
             val widthDp = maxWidth.value
@@ -199,7 +206,18 @@ fun AlbumsTab() {
                 val fromMine = f in mineIds
                 val toMine = t in mineIds
                 if (fromMine != toMine) {
-                    (mine + folders).firstOrNull { it.id == f }?.let { if (it.isFolder) moveSection(it, toMine) }
+                    // Crossing into the other group: drop it where the finger is,
+                    // with a light tick, so the card glides over instead of jumping.
+                    val a = (mine + folders).firstOrNull { it.id == f }
+                    if (a != null && a.isFolder) {
+                        val target = (if (toMine) mine else folders).map { it.id }
+                        val at = target.indexOf(t).coerceAtLeast(0)
+                        val placed = target.toMutableList().apply { add(if (toMine) at else (at + 1).coerceAtMost(size), f) }
+                        settings.setSectionOrder(placed, mine = toMine)
+                        settings.setInMyAlbums(f, toMine)
+                        crossed = a.name to toMine
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                 } else if (settings.albumSort == "custom") {
                     settings.moveInSection((if (fromMine) mine else folders).map { it.id }, f, t, mine = fromMine)
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -211,24 +229,28 @@ fun AlbumsTab() {
                 Modifier.fillMaxSize().alpha(peekAlpha)
                     .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it }),
                 state,
-                PaddingValues(start = 16.dp, end = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                PaddingValues(start = 12.dp, end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 userScrollEnabled = !pinching,
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "title") {
                     PageTitle(
                         "zrGallery",
-                        if (!lib.loaded) "Loading…" else "${mine.size} albums · ${folders.size} folders",
+                        if (!lib.loaded) "Loading…" else if (settings.showFolders) "${mine.size} albums · ${folders.size} folders" else "${mine.size} albums",
                         Modifier.holdToPeek(setPeek),
                     ) {
                         GlassIconButton(Icons.Rounded.Sort, "Sort", {
-                            overlays.menu(sortAnchor.rect, albumSortEntries(settings) + MenuEntry.Divider + itemSortEntries(settings))
+                            overlays.menu(sortAnchor.rect, albumSortEntries(settings) + MenuEntry.Divider + itemSortEntries(settings) + MenuEntry.Divider +
+                                MenuEntry.Item(Icons.Rounded.FolderOpen, "Show Folders group", checked = settings.showFolders) { settings.setShowFolders(!settings.showFolders) })
                         }, Modifier.anchor(sortAnchor))
                         val dark = LocalDark.current
+                        val themeAnchor = rememberAnchor()
                         GlassIconButton(if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, "Switch light or dark", {
-                            settings.setThemeMode(if (dark) 1 else 2)
-                        })
+                            scope.launch {
+                                com.zr.zr_gallery.ui.theme.ThemeSwitch.run(themeAnchor.rect.center) { settings.setThemeMode(if (dark) 1 else 2) }
+                            }
+                        }, Modifier.anchor(themeAnchor))
                         if (settings.showVaultButton) GlassIconButton(Icons.Rounded.Lock, "Vault", { scope.launch { com.zr.zr_gallery.ui.vault.openVault(nav, overlays) } })
                     }
                 }
@@ -248,14 +270,22 @@ fun AlbumsTab() {
                             onLongClick = {},
                             // Hold and let go for the album's actions; hold and move to reorder.
                             handle = Modifier.longPressDraggableHandle(
-                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
+                                onDragStarted = { movedInDrag = false; crossed = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStopped = { dropped(a) },
                             ),
                         )
                     }
                 }
-                item(key = "new") { NewAlbumCard { newAlbum() } }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "h-folders") { SectionHeader("Folders", Modifier.holdToPeek(setPeek)) }
+                item(key = "new") { NewAlbumCard(Modifier.animateItem()) { newAlbum() } }
+                if (settings.showFolders) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "h-folders") {
+                    SectionHeader("Folders", Modifier.animateItem().holdToPeek(setPeek)) {
+                        GlassIconButton(Icons.Rounded.VisibilityOff, "Hide the Folders group", {
+                            settings.setShowFolders(false)
+                            overlays.toast("Folders hidden. Show them again from the sort menu or Settings.")
+                        }, size = 36.dp)
+                    }
+                }
                 if (!lib.loaded) {
                     items(columns * 2) { Shimmer(Modifier.aspectRatio(0.82f).clip(RoundedCornerShape(24.dp))) }
                 }
@@ -270,11 +300,12 @@ fun AlbumsTab() {
                             onLongClick = {},
                             // Hold and let go for the album's actions; hold and move to reorder.
                             handle = Modifier.longPressDraggableHandle(
-                                onDragStarted = { movedInDrag = false; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                                onDragStopped = { if (!movedInDrag) albumMenu(a) },
+                                onDragStarted = { movedInDrag = false; crossed = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                onDragStopped = { dropped(a) },
                             ),
                         )
                     }
+                }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "end") {
                     Box(Modifier.fillMaxWidth().height(navClearance() + 40.dp).holdToPeek(setPeek))
@@ -341,9 +372,9 @@ internal fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing
 }
 
 @Composable
-private fun NewAlbumCard(onClick: () -> Unit) {
+private fun NewAlbumCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.aspectRatio(0.82f).clip(RoundedCornerShape(24.dp))
+        modifier.aspectRatio(0.82f).clip(RoundedCornerShape(24.dp))
             .border(1.5.dp, Ink.muted.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
@@ -208,7 +209,7 @@ fun ViewerScreen(route: Route.Viewer) {
             val item = items[i]
             if (item.isVideo) {
                 VideoPage(
-                    item, active = i == pager.currentPage, chromeVisible = chromeShown,
+                    item, active = i == pager.settledPage, chromeVisible = chromeShown,
                     controlsLift = if (items.size > 1) stripHeight else 0.dp,
                     onToggleChrome = { chrome = !chrome },
                     onLockChanged = { if (i == pager.currentPage) locked = it },
@@ -230,6 +231,9 @@ fun ViewerScreen(route: Route.Viewer) {
                 onFavorite = { settings.toggleFavorite(current.key) },
                 menu = {
                     buildList {
+                        add(MenuEntry.Item(Icons.Rounded.Info, "Details") {
+                            scope.launch { overlays.sheet<Unit> { DetailsSheet(current) } }
+                        })
                         if (source != null) add(MenuEntry.Item(Icons.Rounded.Wallpaper, "Use as album background") {
                             settings.setBackground(source.id, current.key); overlays.toast("Set as album background")
                         })

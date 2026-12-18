@@ -113,11 +113,11 @@ fun AlbumCard(
                 maxLines = if (long) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                style = TextStyle(color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (long) 13.5.sp else 15.sp, lineHeight = 17.sp, shadow = nameShadow),
+                style = androidx.compose.material3.LocalTextStyle.current.copy(color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (long) 13.5.sp else 15.sp, lineHeight = 17.sp, shadow = nameShadow),
             )
             Text(
                 if (lib.loaded) "${items.size}" else "",
-                style = TextStyle(color = Color(0xD9FFFFFF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, shadow = nameShadow),
+                style = androidx.compose.material3.LocalTextStyle.current.copy(color = Color(0xD9FFFFFF), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, shadow = nameShadow),
             )
         }
         if (background != null) {

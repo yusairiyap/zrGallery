@@ -88,9 +88,9 @@ fun SmartTab() {
             GridCells.Fixed(columns),
             Modifier.fillMaxSize().alpha(peekAlpha)
                 .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it }),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             userScrollEnabled = !pinching,
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "title") {

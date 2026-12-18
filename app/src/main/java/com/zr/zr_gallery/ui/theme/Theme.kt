@@ -15,7 +15,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import com.zr.zr_gallery.R
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
@@ -115,8 +120,9 @@ fun ZrTheme(settings: AppSettings, accent: Color? = null, content: @Composable (
     val base = LocalDensity.current
     val scale = settings.uiScale
     val density = remember(base, scale) { Density(base.density * scale, base.fontScale) }
+    val type = remember(settings.font) { appType(fontById(settings.font).family) }
     CompositionLocalProvider(LocalDark provides dark, LocalDensity provides density) {
-        MaterialTheme(colorScheme = scheme, typography = AppType, content = content)
+        MaterialTheme(colorScheme = scheme, typography = type, content = content)
     }
 }
 
@@ -132,17 +138,56 @@ fun AccentScope(accent: Color?, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, content = content)
 }
 
-private val AppType = Typography().run {
-    copy(
-        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Bold),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold),
+/** A font picked in Settings > Look. [res] 0 is a font built into the phone. */
+class AppFont(val id: String, val name: String, val res: Int = 0, val system: FontFamily? = null) {
+    val family: FontFamily? by lazy {
+        if (res == 0) system else FontFamily(
+            listOf(300, 400, 500, 600, 700, 800).map { w ->
+                Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+            },
+        )
+    }
+}
+
+val appFonts = listOf(
+    AppFont("system", "Phone default"),
+    AppFont("manrope", "Manrope", R.font.manrope),
+    AppFont("jakarta", "Jakarta", R.font.plusjakartasans),
+    AppFont("outfit", "Outfit", R.font.outfit),
+    AppFont("sora", "Sora", R.font.sora),
+    AppFont("nunito", "Nunito", R.font.nunito),
+    AppFont("quicksand", "Quicksand", R.font.quicksand),
+    AppFont("grotesk", "Space Grotesk", R.font.spacegrotesk),
+    AppFont("serif", "Serif", system = FontFamily.Serif),
+)
+
+fun fontById(id: String) = appFonts.firstOrNull { it.id == id } ?: appFonts.first()
+
+private fun appType(family: FontFamily?): Typography {
+    val t = Typography().run {
+        copy(
+            headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+            headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Bold),
+            titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold),
+            titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        )
+    }
+    if (family == null) return t
+    fun TextStyle.f() = copy(fontFamily = family)
+    return t.copy(
+        displayLarge = t.displayLarge.f(), displayMedium = t.displayMedium.f(), displaySmall = t.displaySmall.f(),
+        headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
+        titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
+        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),
+        labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
     )
 }
 
-val SmallLabel = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+/** Small bold labels, in the font picked in Settings. */
+val SmallLabel: TextStyle
+    @Composable @ReadOnlyComposable
+    get() = LocalTextStyle.current.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 
 /** Ready-made app backgrounds: a gradient for dark mode and one for light. */
 data class BackgroundPreset(val id: String, val name: String, val dark: List<Color>, val light: List<Color>) {

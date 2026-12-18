@@ -117,9 +117,9 @@ fun CollagesTab() {
         LazyVerticalGrid(
             GridCells.Fixed(columns),
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = navClearance()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = navClearance()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "title") {
                 PageTitle(

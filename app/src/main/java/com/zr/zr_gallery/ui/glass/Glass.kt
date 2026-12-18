@@ -106,16 +106,22 @@ fun Glass(
     val haze = LocalHaze.current
     val isLive = blurOn && live && haze != null
     val glassAlpha = LocalGlassAlpha.current
+    // A darker shade over the blur keeps text readable on bright photos.
+    // With Glass blur off, panels are fully opaque.
     val (top, bottom) = when {
         isLive -> if (dark) {
-            Color.White.copy(alpha = if (strong) 0.14f else 0.10f) to Color.White.copy(alpha = if (strong) 0.07f else 0.035f)
+            Color(0xFF1B1A24).copy(alpha = if (strong) 0.66f else 0.56f) to Color(0xFF111018).copy(alpha = if (strong) 0.74f else 0.64f)
         } else {
-            Color.White.copy(alpha = if (strong) 0.78f else 0.58f) to Color.White.copy(alpha = if (strong) 0.58f else 0.36f)
+            Color.White.copy(alpha = if (strong) 0.86f else 0.72f) to Color(0xFFF6F5FA).copy(alpha = if (strong) 0.76f else 0.58f)
         }
-        blurOn -> if (dark) Color(0x66302F3C) to Color(0x59201F2A) else Color(0xD9FFFFFF) to Color(0xB3F4F3F8)
-        else -> if (dark) Color(0xE62A2A35) to Color(0xE61C1C24) else Color(0xF2FFFFFF) to Color(0xE6F1F1F6)
+        blurOn -> if (dark) Color(0xBF24232E) to Color(0xCC17161F) else Color(0xE6FFFFFF) to Color(0xD1F4F3F8)
+        else -> if (dark) Color(0xFF25242F) to Color(0xFF1A1922) else Color(0xFFFFFFFF) to Color(0xFFF1F1F6)
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)
+    val edge = when {
+        !blurOn -> if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+        dark -> Color.White.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.85f)
+    }
     val style = remember(dark, strong) {
         HazeStyle(
             backgroundColor = if (dark) Color(0xFF07070C) else Color(0xFFF3F2FA),

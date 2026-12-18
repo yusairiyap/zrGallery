@@ -1,6 +1,12 @@
 package com.zr.zr_gallery.ui.nav
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -62,6 +68,11 @@ sealed class Route {
 class Entry(val route: Route, val key: String) {
     val anim = Animatable(0f)
     var leaving by mutableStateOf(false)
+    /** How far a back swipe had pulled this screen when it was let go, so it leaves from there. */
+    var backAtLeave by mutableStateOf(0f)
+    /** 1 when swiped from the left edge (moves right), -1 from the right edge. */
+    var backDir by mutableStateOf(1f)
+    var backDy by mutableStateOf(0f)
 }
 
 val LocalNav = staticCompositionLocalOf<Nav> { error("No navigator") }
@@ -111,55 +122,110 @@ class Nav(private val scope: CoroutineScope) {
 @Composable
 fun NavHost(nav: Nav, screen: @Composable (Route) -> Unit) {
     val holder = rememberSaveableStateHolder()
-    // Predictive back: the top screen shrinks a little with the gesture and
-    // the one below shows behind it.
-    var backProgress by remember { mutableStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    // Predictive back: while swiping, the top screen shrinks into a rounded
+    // card that follows the finger, and the screen below grows into place
+    // from behind a soft shade. Letting go slides the card away; cancelling
+    // springs it back.
+    val back = remember { Animatable(0f) }
+    var dir by remember { mutableStateOf(1f) }
+    var startY by remember { mutableStateOf(0f) }
+    var dy by remember { mutableStateOf(0f) }
     val knownKeys = remember { mutableSetOf<String>() }
     PredictiveBackHandler(enabled = nav.canPop) { events ->
         val e = nav.top
+        var first = true
         try {
-            events.collect { backProgress = it.progress }
-            backProgress = 0f
+            events.collect {
+                if (first) {
+                    dir = if (it.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                    startY = it.touchY
+                    first = false
+                }
+                dy = it.touchY - startY
+                back.snapTo(it.progress)
+            }
+            e.backAtLeave = back.value
+            e.backDir = dir
+            e.backDy = dy
+            back.snapTo(0f)
+            dy = 0f
             nav.pop()
-        } catch (_: CancellationException) {
-            backProgress = 0f
+        } catch (c: CancellationException) {
             e.leaving = false
+            scope.launch {
+                back.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+                dy = 0f
+            }
+            throw c
         }
     }
+    val backValue = back.value
     val list = nav.entries.toList()
     // Lowest entry that has to be drawn: everything above the top-most
     // opaque screen that has fully arrived.
+    val topIndex = list.indexOfLast { !it.leaving }
     var first = list.lastIndex
     while (first > 0) {
         val e = list[first]
-        if (e.route.opaque && !e.leaving && e.anim.value >= 1f && backProgress == 0f) break
+        // While swiping back, keep the screen under the top one too.
+        if (e.route.opaque && !e.leaving && e.anim.value >= 1f && (backValue == 0f || first < topIndex)) break
         first--
     }
+    // The screen a back swipe or a leaving screen reveals.
+    val leavingTop = list.lastOrNull()?.takeIf { it.leaving && it.route.opaque && it.backAtLeave > 0f }
     Box(Modifier.fillMaxSize()) {
         for (i in first..list.lastIndex) {
             val e = list[i]
             key(e.key) {
-                val isTop = i == list.lastIndex
+                val isTop = i == topIndex
+                val isUnder = (backValue > 0f && i == topIndex - 1 && list[topIndex].route.opaque) ||
+                    (leavingTop != null && i == topIndex && e !== leavingTop)
                 Box(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            if (isUnder) {
+                                // Grows from just behind into place.
+                                val behind = if (leavingTop != null) (1f - leavingTop.backAtLeave) * leavingTop.anim.value else 1f - backValue
+                                val s = 1f - 0.05f * behind.coerceIn(0f, 1f)
+                                scaleX = s; scaleY = s
+                                return@graphicsLayer
+                            }
                             if (e.route is Route.Home) return@graphicsLayer
                             val p = e.anim.value
-                            val back = if (isTop) backProgress else 0f
+                            val pull = if (isTop) backValue else e.backAtLeave
                             if (e.route.opaque) {
-                                alpha = p
-                                val s = 0.94f + 0.06f * p - back * 0.08f
-                                scaleX = s
-                                scaleY = s
-                                translationX = back * size.width * 0.06f
+                                val d = if (isTop) dir else e.backDir
+                                if (pull > 0f) {
+                                    // A rounded card that follows the finger, then slides away.
+                                    val gone = if (e.leaving) 1f - p else 0f
+                                    val s = (1f - 0.12f * pull) * (1f - 0.06f * gone)
+                                    scaleX = s; scaleY = s
+                                    translationX = d * (pull * size.width * 0.06f + gone * size.width * 0.35f)
+                                    translationY = ((if (isTop) dy else e.backDy) * 0.12f).coerceIn(-size.height * 0.05f, size.height * 0.05f)
+                                    alpha = if (e.leaving) p else 1f
+                                    shape = RoundedCornerShape((36f * pull.coerceAtLeast(gone)).coerceAtMost(36f).dp)
+                                    clip = true
+                                } else {
+                                    alpha = p
+                                    val s = 0.94f + 0.06f * p
+                                    scaleX = s; scaleY = s
+                                }
                             } else {
-                                alpha = (p * (1f - back * 0.6f)).coerceIn(0f, 1f)
+                                alpha = (p * (1f - pull * 0.6f)).coerceIn(0f, 1f)
                             }
                         },
                 ) {
                     CompositionLocalProvider(LocalEntry provides e) {
                         holder.SaveableStateProvider(e.key) { screen(e.route) }
+                    }
+                }
+                // A soft shade over the revealed screen, fading as it comes forward.
+                if (isUnder) {
+                    val shade = if (leavingTop != null) 0.28f * (1f - leavingTop.backAtLeave) * leavingTop.anim.value else 0.28f * (1f - backValue)
+                    if (shade > 0.001f) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shade.coerceIn(0f, 0.28f))))
                     }
                 }
             }

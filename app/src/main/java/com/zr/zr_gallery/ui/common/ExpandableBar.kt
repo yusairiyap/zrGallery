@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,4 +89,23 @@ private fun MoreToggle(open: Boolean, onClick: () -> Unit) {
         Spacer(Modifier.height(2.dp))
         Text(if (open) "Less" else "More", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink.onGlass, maxLines = 1)
     }
+}
+
+/** A one-line label that shrinks a little instead of being cut off. */
+@androidx.compose.runtime.Composable
+fun FitLabel(text: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, size: Float = 11f) {
+    var fontSize by androidx.compose.runtime.remember(text) { androidx.compose.runtime.mutableFloatStateOf(size) }
+    var ready by androidx.compose.runtime.remember(text) { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.material3.Text(
+        text,
+        modifier.drawWithContent { if (ready) drawContent() },
+        color = color,
+        fontSize = fontSize.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { r ->
+            if (r.didOverflowWidth && fontSize > 8.5f) fontSize -= 0.5f else ready = true
+        },
+    )
 }

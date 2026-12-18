@@ -192,9 +192,9 @@ fun SettingsTab() {
         val wide = maxWidth >= 720.dp
         val list: @Composable (Modifier) -> Unit = { mod ->
             LazyColumn(mod, contentPadding = PaddingValues(bottom = navClearance())) {
-                item { PageTitle("Settings", modifier = Modifier.padding(horizontal = 16.dp)) }
+                item { PageTitle("Settings", modifier = Modifier.padding(horizontal = 12.dp)) }
                 item {
-                    Glass(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), strong = true) {
+                    Glass(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), strong = true) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             for (c in cats) {
                                 CategoryRow(c, wide && c.id == selected) {
@@ -369,13 +369,14 @@ private fun LookItems() {
         modes.forEachIndexed { i, (mode, label, icon) ->
             SegmentedButton(
                 selected = s.themeMode == mode,
-                onClick = { s.setThemeMode(mode) },
+                onClick = { scope.launch { com.zr.zr_gallery.ui.theme.ThemeSwitch.run(null) { s.setThemeMode(mode) } } },
                 shape = SegmentedButtonDefaults.itemShape(i, modes.size),
                 icon = { Icon(icon, null, Modifier.size(18.dp)) },
             ) { Text(label) }
         }
     }
     UiSizePicker()
+    FontPicker()
     AccentPicker(scope, overlays)
     SettingRow(Icons.Rounded.Wallpaper, "App background", backgroundLabel(s.appBackground), onClick = {
         scope.launch { pickBackground(overlays, nav) }
@@ -393,7 +394,7 @@ private fun UiSizePicker() {
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (id in AppSettings.uiSizes) {
                 val on = s.uiSize == id
-                val k = when (id) { "small" -> 0.82f; "large" -> 1.2f; else -> 1f }
+                val k = when (id) { "small" -> 0.86f; "large" -> 1.25f; else -> 1f }
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
                         .background(if (on) Ink.accent.copy(alpha = 0.14f) else Color.Transparent)
@@ -405,6 +406,37 @@ private fun UiSizePicker() {
                     PhonePreview(k)
                     Spacer(Modifier.height(6.dp))
                     Text(sizeLabels[id] ?: id, color = if (on) Ink.accent else Ink.onGlass, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** Each font as a little card that shows it, in a row that scrolls sideways. */
+@Composable
+private fun FontPicker() {
+    val s = app.settings
+    Column(Modifier.padding(top = 10.dp, bottom = 6.dp)) {
+        Text("Font", color = Ink.onGlass, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+        androidx.compose.foundation.layout.Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            for (f in com.zr.zr_gallery.ui.theme.appFonts) {
+                val on = s.font == f.id
+                val family = f.family ?: androidx.compose.ui.text.font.FontFamily.Default
+                Column(
+                    Modifier.width(104.dp).clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Ink.accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .border(if (on) 2.dp else 1.dp, if (on) Ink.accent else Ink.muted.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+                        .clickable { s.setFont(f.id) }
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Aa", fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = if (on) Ink.accent else Ink.onGlass)
+                    Spacer(Modifier.height(4.dp))
+                    Text(f.name, fontFamily = family, fontSize = 12.sp, color = if (on) Ink.accent else Ink.muted,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
         }
@@ -623,9 +655,10 @@ private fun GridItems() {
         modifier = Modifier.anchor(orderAnchor),
         trailing = { Chevron() },
     )
+    SwitchRow(Icons.Rounded.Folder, "Show the Folders group", "Off shows only My albums on the Albums tab", s.showFolders, s::setShowFolders)
     SettingRow(
         Icons.Rounded.VisibilityOff, "Hidden albums",
-        if (s.listHiddenAlbums.isEmpty()) "None. Long-press an album to hide it" else "${s.listHiddenAlbums.size} hidden from the list",
+        if (s.listHiddenAlbums.isEmpty()) "None. Tap to pick albums to hide" else "${s.listHiddenAlbums.size} hidden. Tap to change",
         onClick = { scope.launch { overlays.sheet<Unit> { HiddenAlbumsSheet() } } },
         trailing = { Chevron() },
     )
@@ -636,17 +669,25 @@ private fun HiddenAlbumsSheet() {
     val s = app.settings
     val lib = app.repo.library.value
     SheetPanel {
-        SheetTitle("Hidden albums", "Hidden from the Albums tab, not locked")
-        val ids = s.listHiddenAlbums.toList()
-        if (ids.isEmpty()) {
-            Text("Nothing hidden", color = Ink.muted, modifier = Modifier.padding(20.dp))
+        SheetTitle("Hidden albums", "Switch one on to hide it from the Albums tab. It isn't locked.")
+        // Every album, kept in one steady order so rows don't jump while switching.
+        val all = remember(lib, s.customAlbums, s.hiddenAlbums) {
+            s.customAlbums.map { Triple("custom:${it.id}", it.name, true) } +
+                lib.folders.filter { it.id !in s.hiddenAlbums }.sortedBy { it.name.lowercase() }.map { Triple(it.id, it.name, false) }
         }
-        for (id in ids) {
-            val custom = id.startsWith("custom:")
-            val name = if (custom) s.customAlbum(id.removePrefix("custom:"))?.name ?: "Album"
-            else lib.foldersById[id]?.name ?: "Folder"
+        // Hidden ones that no longer exist on the phone can still be shown again.
+        val gone = s.listHiddenAlbums.filter { id -> all.none { it.first == id } }
+        if (all.isEmpty() && gone.isEmpty()) Text("No albums yet", color = Ink.muted, modifier = Modifier.padding(20.dp))
+        for ((id, name, custom) in all) {
+            val hidden = s.isListHidden(id)
             SheetRow(
                 if (custom) Icons.Rounded.PhotoAlbum else Icons.Rounded.Folder, name,
+                if (hidden) "Hidden" else null,
+                trailing = { Switch(checked = hidden, onCheckedChange = { s.setListHidden(id, it) }) },
+            ) { s.setListHidden(id, !hidden) }
+        }
+        for (id in gone) {
+            SheetRow(Icons.Rounded.Folder, "Removed folder", "Hidden",
                 trailing = {
                     TextButton(onClick = { s.setListHidden(id, false) }) {
                         Icon(Icons.Rounded.Visibility, null, Modifier.size(18.dp))

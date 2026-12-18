@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -153,18 +154,33 @@ fun VideoPage(
 
     fun lock() = onLockChanged(zoomed || (playing && !settings.videoSwipePages))
 
-    // Make the player only for the page on screen.
-    LaunchedEffect(active) {
-        if (active && player == null) {
+    val onScreen by rememberUpdatedState(active)
+    // Pages next to the one on screen get their player ready too, paused, so
+    // the first frame is already drawn when they slide in: no flash of a
+    // still or an empty frame.
+    LaunchedEffect(Unit) {
+        if (player == null) {
             player = ExoPlayer.Builder(ctx).build().apply {
                 setMediaItem(androidx.media3.common.MediaItem.fromUri(item.uri))
                 repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                volume = if (muted) 0f else 1f
-                playWhenReady = true
+                volume = if (sessionMuted) 0f else 1f
+                playWhenReady = false
                 prepare()
             }
         }
-        if (!active) player?.pause()
+    }
+    // Plays once this page has settled on screen, also when swiped back to;
+    // pauses as soon as another page settles.
+    LaunchedEffect(active, player) {
+        val pl = player ?: return@LaunchedEffect
+        if (active) {
+            muted = sessionMuted
+            pl.volume = if (muted) 0f else 1f
+            if (pl.playbackState == Player.STATE_ENDED) pl.seekTo(0)
+            pl.play()
+        } else {
+            pl.pause()
+        }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -179,7 +195,7 @@ fun VideoPage(
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
                 if (isPlaying) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else if (onScreen) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 lock()
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -286,8 +302,9 @@ fun VideoPage(
                 },
         ) {
             Box(Modifier.fillMaxSize().zoomLayer(zoom)) {
+                // The still stays put under the video, so nothing swaps in and out.
+                com.zr.zr_gallery.ui.common.ThumbImage(item, 512, Modifier.fillMaxSize(), ContentScale.Fit)
                 if (p != null) VideoSurface(p, Modifier.fillMaxSize(), crop = false, fallback = item)
-                else com.zr.zr_gallery.ui.common.ThumbImage(item, 512, Modifier.fillMaxSize(), ContentScale.Fit)
             }
         }
         if (flash) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.5f)))
@@ -327,8 +344,6 @@ fun VideoPage(
                     GlassIconButton(Icons.Rounded.MoreHoriz, "More", {
                         overlays.menu(menuAnchor.rect, listOf(
                             MenuEntry.Item(if (muted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, if (muted) "Sound on" else "Mute") { setMute(!muted) },
-                            MenuEntry.Item(Icons.Rounded.Replay10, "Back 10 seconds") { jump(-10) },
-                            MenuEntry.Item(Icons.Rounded.Forward10, "Forward 10 seconds") { jump(10) },
                             MenuEntry.Item(Icons.Rounded.Repeat, "Loop", checked = loop) {
                                 loop = !loop; player?.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                             },

@@ -346,6 +346,8 @@ fun CollageScreen(route: Route.Collage) {
                         onTap = { leaf, isVideo ->
                             when {
                                 leaf != null && isVideo -> {
+                                    // A tap on a video brings the bars back too.
+                                    if (!bars) showBars()
                                     if (controls == leaf.slot) controls = null else { controls = leaf.slot; unmuted = leaf.slot }
                                 }
                                 controls != null -> controls = null
@@ -374,7 +376,7 @@ fun CollageScreen(route: Route.Collage) {
                 Spacer(Modifier.width(10.dp))
                 Text(
                     name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    style = TextStyle(
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(
                         color = if (r != null || canvasColor == Color.Black) Color.White else Ink.onGlass,
                         fontWeight = FontWeight.ExtraBold, fontSize = 18.sp,
                         shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 8f),
@@ -419,6 +421,6 @@ private fun Tool(icon: ImageVector, label: String, active: Boolean = false, onCl
     ) {
         Icon(icon, null, tint = Ink.accent)
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink.onGlass, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        com.zr.zr_gallery.ui.common.FitLabel(label, Ink.onGlass)
     }
 }

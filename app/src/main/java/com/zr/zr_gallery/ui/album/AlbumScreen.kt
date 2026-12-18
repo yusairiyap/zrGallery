@@ -423,7 +423,7 @@ fun ActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) {
         Icon(icon, null, tint = Ink.accent, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink.onGlass, maxLines = 1)
+        com.zr.zr_gallery.ui.common.FitLabel(label, Ink.onGlass)
     }
 }
 

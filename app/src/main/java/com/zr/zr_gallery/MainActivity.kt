@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +70,9 @@ import com.zr.zr_gallery.ui.settings.SettingsPageScreen
 import com.zr.zr_gallery.ui.slideshow.SlideshowScreen
 import com.zr.zr_gallery.ui.theme.Ink
 import com.zr.zr_gallery.ui.theme.ZrTheme
+import com.zr.zr_gallery.ui.theme.isDark
+import com.zr.zr_gallery.ui.theme.ThemeSwitchOverlay
+import com.zr.zr_gallery.ui.theme.themeSwitchSource
 import com.zr.zr_gallery.ui.vault.VaultScreen
 import com.zr.zr_gallery.ui.viewer.ViewerScreen
 
@@ -82,10 +86,16 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settings = app.settings
             LaunchedEffect(settings.highRefresh) { applyRefreshRate(settings.highRefresh) }
+            // Status and navigation bar icons follow the app's own light or dark mode.
+            val dark = isDark(settings)
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            // ZrTheme applies the interface size from Settings.
             ZrTheme(settings) {
-                val base = LocalDensity.current
-                val scale = settings.uiScale
-                CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
+                run {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val overlays = remember { Overlays() }
                         val scope = rememberCoroutineScope()
@@ -97,10 +107,13 @@ class MainActivity : FragmentActivity() {
                             LocalNav provides nav,
                         ) {
                             Box(Modifier.fillMaxSize()) {
-                                PermissionGate {
-                                    NavHost(nav) { route -> Screen(route) }
+                                Box(Modifier.fillMaxSize().themeSwitchSource()) {
+                                    PermissionGate {
+                                        NavHost(nav) { route -> Screen(route) }
+                                    }
+                                    overlays.Host()
                                 }
-                                overlays.Host()
+                                ThemeSwitchOverlay()
                             }
                         }
                     }

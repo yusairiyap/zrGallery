@@ -43,8 +43,8 @@ class AppSettings(context: Context) {
     var uiSize by mutableStateOf("medium"); private set
     val uiScale: Float
         get() = when (uiSize) {
-            "small" -> 0.88f
-            "large" -> 1.12f
+            "small" -> 0.86f
+            "large" -> 1.25f
             else -> 1f
         }
     var slideSeconds by mutableStateOf(4.0); private set
@@ -80,6 +80,10 @@ class AppSettings(context: Context) {
     var appBackground by mutableStateOf("default"); private set
     var videoSwipeCloses by mutableStateOf(false); private set
     var videoSwipePages by mutableStateOf(true); private set
+    /** Font for the whole app, an id from appFonts. */
+    var font by mutableStateOf("system"); private set
+    /** Show the Folders group on the Albums tab. Off shows My albums only. */
+    var showFolders by mutableStateOf(true); private set
 
     init {
         read()
@@ -141,6 +145,8 @@ class AppSettings(context: Context) {
         appBackground = string("appBackground") ?: "default"
         videoSwipeCloses = bool("videoSwipeCloses", false)
         videoSwipePages = bool("videoSwipePages", true)
+        font = string("font") ?: "system"
+        showFolders = bool("showFolders", true)
     }
 
     private fun <T> jsonList(key: String, parse: (JSONObject) -> T): List<T> {
@@ -196,6 +202,10 @@ class AppSettings(context: Context) {
     fun setVideoSwipeCloses(v: Boolean) { videoSwipeCloses = v; put("videoSwipeCloses", v) }
     @JvmName("changeVideoSwipePages")
     fun setVideoSwipePages(v: Boolean) { videoSwipePages = v; put("videoSwipePages", v) }
+    @JvmName("changeFont")
+    fun setFont(v: String) { font = v; put("font", v) }
+    @JvmName("changeShowFolders")
+    fun setShowFolders(v: Boolean) { showFolders = v; put("showFolders", v) }
     @JvmName("changeAlbumPaneWidth")
     fun setAlbumPaneWidth(v: Double) { albumPaneWidth = v; put("albumPaneWidth", v) }
 
@@ -444,7 +454,7 @@ class AppSettings(context: Context) {
             "customAlbums", "collageFolders", "listHiddenAlbums", "folderOrder",
             "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "collageFolderId",
             "snapFolderId", "albumPaneWidth", "accentColor", "appBackground",
-            "videoSwipeCloses", "videoSwipePages",
+            "videoSwipeCloses", "videoSwipePages", "font", "showFolders",
         )
     }
 }
