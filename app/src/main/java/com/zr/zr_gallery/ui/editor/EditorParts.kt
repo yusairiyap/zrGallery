@@ -179,11 +179,12 @@ private fun EditorTopBar(
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
         val small = maxWidth < 400.dp
         val b: Dp = if (small) 38.dp else 44.dp
+        val showTitle = maxWidth >= 460.dp
         Row(verticalAlignment = Alignment.CenterVertically) {
             GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, size = b)
             Spacer(Modifier.width(10.dp))
             // On narrow phones the buttons get the room; the title only shows where it fits.
-            if (maxWidth >= 460.dp) {
+            if (showTitle) {
                 Text(title, color = Ink.onGlass, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             } else Spacer(Modifier.weight(1f))
             GlassIconButton(Icons.AutoMirrored.Rounded.Undo, "Undo", { if (canUndo) onUndo() }, size = b, tint = if (canUndo) null else Ink.muted.copy(alpha = 0.5f))

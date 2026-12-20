@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.ThreeDRotation
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Vignette
 import androidx.compose.material.icons.rounded.WbSunny
@@ -657,7 +656,7 @@ fun PhotoEditorScreen(item: MediaItem) {
             }
             "perspective" -> {
                 TileRow {
-                    IconTile(Icons.Rounded.ThreeDRotation, "Tilt", perspMode == "tilt", changed = g.tiltX != 0f || g.tiltY != 0f) { perspMode = "tilt" }
+                    IconTile(Icons.Rounded.ViewInAr, "Tilt", perspMode == "tilt", changed = g.tiltX != 0f || g.tiltY != 0f) { perspMode = "tilt" }
                     IconTile(Icons.Rounded.RotateRight, "Rotate", perspMode == "rotate", changed = g.rotate != 0f) { perspMode = "rotate" }
                     IconTile(Icons.Rounded.OpenWith, "Scale", perspMode == "scale", changed = g.stretchX != 0f || g.stretchY != 0f) { perspMode = "scale" }
                     IconTile(Icons.Rounded.CropFree, "Free", perspMode == "free", changed = g.corners.any { it != 0f }) { perspMode = "free" }
@@ -688,7 +687,7 @@ fun PhotoEditorScreen(item: MediaItem) {
                     "auto" -> TileRow {
                         IconTile(Icons.Rounded.Straighten, "Level", false) { runAuto(AutoMode.Level) }
                         IconTile(Icons.Rounded.Apartment, "Upright", false) { runAuto(AutoMode.Upright) }
-                        IconTile(Icons.Rounded.ViewInAr, "Full", false) { runAuto(AutoMode.Full) }
+                        IconTile(Icons.Rounded.Transform, "Full", false) { runAuto(AutoMode.Full) }
                     }
                     else -> TileRow {
                         for (f in Fill.entries) {
@@ -785,6 +784,7 @@ fun adjustIcon(key: String): ImageVector = when (key) {
 @Composable
 private fun FillSample(f: Fill, on: Boolean) {
     val accent = Ink.accent
+    val edge = Ink.muted.copy(alpha = 0.5f)
     Canvas(Modifier.size(32.dp)) {
         val w = size.width; val h = size.height
         val photo = if (on) accent else Color(0xFF8FA6C8)
@@ -803,7 +803,7 @@ private fun FillSample(f: Fill, on: Boolean) {
         drawPath(path, photo)
         if (f == Fill.Crop) drawRect(Color.White, Offset(w * 0.24f, h * 0.2f), Size(w * 0.52f, h * 0.6f), style = Stroke(1.5.dp.toPx()))
         if (f == Fill.Stretch) for (k in 0..2) drawLine(Color.White.copy(alpha = 0.7f), Offset(w * (0.05f + k * 0.04f), h * 0.2f), Offset(w * (0.05f + k * 0.04f), h * 0.8f), 1.dp.toPx())
-        drawRect(Ink.muted.copy(alpha = 0.5f), Offset.Zero, Size(w, h), style = Stroke(1.dp.toPx()))
+        drawRect(edge, Offset.Zero, Size(w, h), style = Stroke(1.dp.toPx()))
     }
 }
 
