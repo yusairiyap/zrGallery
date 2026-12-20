@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
@@ -306,9 +307,10 @@ private fun StickerPanel(p: StickerPlacement, anchor: Rect, surfaceName: String?
     Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         // A popup is its own window, so it can't blur the screen behind it; it uses the tinted glass.
         androidx.compose.runtime.CompositionLocalProvider(com.zr.zr_gallery.ui.glass.LocalHaze provides null) {
-        Glass(Modifier.widthIn(max = 400.dp), RoundedCornerShape(22.dp), strong = true) {
+        Glass(Modifier.widthIn(max = 420.dp).padding(horizontal = 4.dp), RoundedCornerShape(22.dp), strong = true) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Scrolls sideways on narrow phones.
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     PanelButton(Icons.Rounded.SwapHoriz, "Replace") {
                         scope.launch {
                             val pick = chooseSticker(overlays, "Replace with") ?: return@launch
