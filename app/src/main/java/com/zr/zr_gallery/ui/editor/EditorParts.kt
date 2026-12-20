@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +85,8 @@ fun EditorScaffold(
     canRedo: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    canReset: Boolean,
+    onResetAll: () -> Unit,
     onBack: () -> Unit,
     onCompare: ((Boolean) -> Unit)?,
     onSave: () -> Unit,
@@ -99,7 +102,7 @@ fun EditorScaffold(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight && maxWidth >= 700.dp
         val panelWidth = if (maxWidth >= 1000.dp) 380.dp else 330.dp
-        val panelHeight = if (maxHeight < 640.dp) 150.dp else 186.dp
+        val panelHeight = if (maxHeight < 640.dp) 168.dp else 214.dp
         HazeSource(haze, Modifier.fillMaxSize()) {
             AppBackdrop(Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
@@ -107,33 +110,39 @@ fun EditorScaffold(
         CompositionLocalProvider(LocalHaze provides haze) {
             if (wide) {
                 Column(Modifier.fillMaxSize()) {
-                    EditorTopBar(title, canUndo, canRedo, onUndo, onRedo, onBack, onCompare, onSave, canSave)
+                    EditorTopBar(title, canUndo, canRedo, onUndo, onRedo, canReset, onResetAll, onBack, onCompare, onSave, canSave)
                     Row(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
                         Box(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 12.dp), content = preview)
                         Glass(
                             Modifier.width(panelWidth).fillMaxHeight().padding(end = 12.dp, bottom = 12.dp, top = 6.dp),
                             RoundedCornerShape(28.dp), strong = true,
                         ) {
-                            Column(Modifier.fillMaxSize().padding(10.dp)) {
+                            Column(Modifier.fillMaxSize().padding(14.dp)) {
                                 ToolTabs(tools, tool, onTool, wrap = true)
-                                Spacer(Modifier.height(6.dp))
-                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp), content = panel)
+                                Spacer(Modifier.height(14.dp))
+                                Column(
+                                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp), content = panel,
+                                )
                             }
                         }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    EditorTopBar(title, canUndo, canRedo, onUndo, onRedo, onBack, onCompare, onSave, canSave)
+                    EditorTopBar(title, canUndo, canRedo, onUndo, onRedo, canReset, onResetAll, onBack, onCompare, onSave, canSave)
                     Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), content = preview)
                     Glass(
                         Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
                             .widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
                         RoundedCornerShape(26.dp), strong = true,
                     ) {
-                        Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                            Column(Modifier.fillMaxWidth().height(panelHeight).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp), content = panel)
-                            Spacer(Modifier.height(4.dp))
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 12.dp)) {
+                            Column(
+                                Modifier.fillMaxWidth().height(panelHeight).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp), content = panel,
+                            )
+                            Spacer(Modifier.height(8.dp))
                             ToolTabs(tools, tool, onTool, wrap = false)
                         }
                     }
@@ -159,6 +168,8 @@ private fun EditorTopBar(
     canRedo: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    canReset: Boolean,
+    onResetAll: () -> Unit,
     onBack: () -> Unit,
     onCompare: ((Boolean) -> Unit)?,
     onSave: () -> Unit,
@@ -166,15 +177,20 @@ private fun EditorTopBar(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
-        val small = maxWidth < 380.dp
+        val small = maxWidth < 400.dp
         val b: Dp = if (small) 38.dp else 44.dp
         Row(verticalAlignment = Alignment.CenterVertically) {
             GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, size = b)
             Spacer(Modifier.width(10.dp))
-            Text(title, color = Ink.onGlass, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // On narrow phones the buttons get the room; the title only shows where it fits.
+            if (maxWidth >= 460.dp) {
+                Text(title, color = Ink.onGlass, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            } else Spacer(Modifier.weight(1f))
             GlassIconButton(Icons.AutoMirrored.Rounded.Undo, "Undo", { if (canUndo) onUndo() }, size = b, tint = if (canUndo) null else Ink.muted.copy(alpha = 0.5f))
             Spacer(Modifier.width(6.dp))
             GlassIconButton(Icons.AutoMirrored.Rounded.Redo, "Redo", { if (canRedo) onRedo() }, size = b, tint = if (canRedo) null else Ink.muted.copy(alpha = 0.5f))
+            Spacer(Modifier.width(6.dp))
+            GlassIconButton(Icons.Rounded.RestartAlt, "Reset all", { if (canReset) onResetAll() }, size = b, tint = if (canReset) null else Ink.muted.copy(alpha = 0.5f))
             if (onCompare != null) {
                 Spacer(Modifier.width(6.dp))
                 val cb by rememberUpdatedState(onCompare)
@@ -197,9 +213,11 @@ private fun EditorTopBar(
                     .padding(horizontal = if (small) 12.dp else 16.dp, vertical = 11.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.Check, "Save", tint = Color.White, modifier = Modifier.size(18.dp))
+                    if (!small) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -211,14 +229,14 @@ private fun ToolTabs(tools: List<ToolDef>, tool: String, onTool: (String) -> Uni
     if (wrap) {
         // Tablet panel: two rows of tools.
         val rows = tools.chunked((tools.size + 1) / 2)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (r in rows) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (t in r) ToolTab(t.icon, t.label, t.id == tool, Modifier.weight(1f)) { onTool(t.id) }
             }
         }
     } else {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
-            for (t in tools) ToolTab(t.icon, t.label, t.id == tool, Modifier.width(66.dp)) { onTool(t.id) }
+            for (t in tools) ToolTab(t.icon, t.label, t.id == tool, Modifier.width(70.dp)) { onTool(t.id) }
         }
     }
 }
@@ -227,11 +245,12 @@ private fun ToolTabs(tools: List<ToolDef>, tool: String, onTool: (String) -> Uni
 fun ToolTab(icon: ImageVector, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Ink.accent.copy(alpha = 0.18f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
+            .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = if (on) Ink.accent else Ink.onGlass, modifier = Modifier.size(22.dp))
-        Text(label, color = if (on) Ink.accent else Ink.onGlass, fontSize = 11.5.sp, maxLines = 1, textAlign = TextAlign.Center)
+        Icon(icon, null, tint = if (on) Ink.accent else Ink.onGlass, modifier = Modifier.size(25.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = if (on) Ink.accent else Ink.muted, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
@@ -259,7 +278,10 @@ fun PillRow(content: @Composable () -> Unit) {
     }
 }
 
-/** A titled slider with its value and an optional reset. */
+/**
+ * A slider with its value in a bubble and an optional reset. With an
+ * [icon] the icon stands in for the title.
+ */
 @Composable
 fun EditSlider(
     title: String,
@@ -269,20 +291,31 @@ fun EditSlider(
     onChange: (Float) -> Unit,
     onDone: () -> Unit,
     onReset: (() -> Unit)? = null,
+    icon: ImageVector? = null,
 ) {
     Column {
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Ink.onGlass, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text(valueText, color = Ink.muted, fontSize = 13.sp)
+        if (icon == null) Text(title, color = Ink.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 2.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, title, tint = Ink.muted, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+            }
+            Box(Modifier.weight(1f).height(40.dp), contentAlignment = Alignment.Center) {
+                Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, onValueChangeFinished = onDone)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                valueText, color = Ink.onGlass, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                modifier = Modifier.clip(CircleShape).background(Ink.onGlass.copy(alpha = 0.08f)).padding(horizontal = 9.dp, vertical = 4.dp),
+            )
             if (onReset != null) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(4.dp))
                 Icon(
                     Icons.Rounded.RestartAlt, "Reset $title", tint = Ink.muted,
-                    modifier = Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onReset).padding(2.dp),
+                    modifier = Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onReset).padding(4.dp),
                 )
             }
         }
-        Box(Modifier.height(38.dp)) { Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, onValueChangeFinished = onDone) }
     }
 }
 
@@ -329,4 +362,91 @@ fun CornerTicks(modifier: Modifier = Modifier, color: Color = Color.White) {
         drawLine(color, Offset(0f, h), Offset(l, h), sw); drawLine(color, Offset(0f, h), Offset(0f, h - l), sw)
         drawLine(color, Offset(w, h), Offset(w - l, h), sw); drawLine(color, Offset(w, h), Offset(w, h - l), sw)
     }
+}
+
+/**
+ * A square icon button with a small name under it, the main control of
+ * every tool. [changed] puts a dot on it when its value isn't the default.
+ */
+@Composable
+fun IconTile(
+    icon: ImageVector,
+    label: String,
+    on: Boolean,
+    modifier: Modifier = Modifier,
+    changed: Boolean = false,
+    enabled: Boolean = true,
+    iconRotation: Float = 0f,
+    onClick: () -> Unit,
+) {
+    Column(modifier.width(62.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(52.dp).clip(RoundedCornerShape(17.dp))
+                .background(if (on) Ink.accent.copy(alpha = 0.24f) else Ink.onGlass.copy(alpha = 0.07f))
+                .border(if (on) 1.5.dp else 0.dp, if (on) Ink.accent.copy(alpha = 0.7f) else Color.Transparent, RoundedCornerShape(17.dp))
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon, label, tint = if (!enabled) Ink.muted.copy(alpha = 0.4f) else if (on) Ink.accent else Ink.onGlass,
+                modifier = Modifier.size(25.dp).graphicsLayer { rotationZ = iconRotation },
+            )
+            if (changed) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(7.dp).clip(CircleShape).background(Ink.accent))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = if (on) Ink.accent else Ink.muted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/** A tile that shows a picture of its own (a shape, a colour, a sample) in place of an icon. */
+@Composable
+fun GraphicTile(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit, graphic: @Composable BoxScope.() -> Unit) {
+    Column(modifier.width(62.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(52.dp).clip(RoundedCornerShape(17.dp))
+                .background(if (on) Ink.accent.copy(alpha = 0.24f) else Ink.onGlass.copy(alpha = 0.07f))
+                .border(if (on) 1.5.dp else 0.dp, if (on) Ink.accent.copy(alpha = 0.7f) else Color.Transparent, RoundedCornerShape(17.dp))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center, content = graphic,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = if (on) Ink.accent else Ink.muted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/** A frame the shape of [ratio] (width / height); 0 draws a dashed square for "free". */
+@Composable
+fun AspectShape(ratio: Float, on: Boolean) {
+    val c = if (on) Ink.accent else Ink.onGlass
+    Canvas(Modifier.size(30.dp)) {
+        val maxS = size.minDimension
+        val (w, h) = when {
+            ratio <= 0f -> maxS * 0.8f to maxS * 0.8f
+            ratio >= 1f -> maxS to maxS / ratio
+            else -> maxS * ratio to maxS
+        }
+        val tl = Offset((size.width - w) / 2f, (size.height - h) / 2f)
+        drawRoundRect(
+            c, tl, androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                2.dp.toPx(),
+                pathEffect = if (ratio <= 0f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 5f)) else null,
+            ),
+        )
+    }
+}
+
+/** A row of tiles that scrolls sideways. */
+@Composable
+fun TileRow(content: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top,
+    ) { content() }
+}
+
+/** A thin divider line between groups of tiles. */
+@Composable
+fun TileGap() {
+    Box(Modifier.padding(horizontal = 2.dp, vertical = 10.dp).width(1.dp).height(36.dp).background(Ink.onGlass.copy(alpha = 0.15f)))
 }

@@ -26,6 +26,31 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Apartment
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Details
+import androidx.compose.material.icons.rounded.Exposure
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.Gradient
+import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LineWeight
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.ThreeDRotation
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.Vignette
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -335,6 +360,8 @@ fun PhotoEditorScreen(item: MediaItem) {
         canRedo = history.canRedo && live == null,
         onUndo = { history.undo(); selectedText = null },
         onRedo = { history.redo() },
+        canReset = !doc.isUnchanged && live == null,
+        onResetAll = { set(EditDoc()); selectedText = null },
         onBack = { scope.launch { if (history.doc.isUnchanged || overlays.confirm("Leave without saving?", "Your changes to this photo will be lost.", "Leave")) nav.pop() } },
         onCompare = { comparing = it },
         onSave = { save() },
@@ -551,15 +578,15 @@ fun PhotoEditorScreen(item: MediaItem) {
         }
         when (tool) {
             "tune" -> {
-                PillRow {
-                    Pill("Auto", false, Icons.Rounded.AutoFixHigh) {
-                        val px = proxyPx ?: return@Pill
+                TileRow {
+                    IconTile(Icons.Rounded.AutoFixHigh, "Auto", false) {
+                        val px = proxyPx ?: return@IconTile
                         val auto = ColorMath.autoTone(px)
                         set(doc.copy(tone = auto.copy(filter = doc.tone.filter, filterAmount = doc.tone.filterAmount, vignette = doc.tone.vignette, grain = doc.tone.grain, sharpen = doc.tone.sharpen)))
                     }
+                    TileGap()
                     for (a in adjustments) {
-                        val v = doc.tone.get(a.key)
-                        Pill(if (v != 0f) "${a.label} ${signed(v * 100)}" else a.label, tuneKey == a.key) { tuneKey = a.key }
+                        IconTile(adjustIcon(a.key), a.label, tuneKey == a.key, changed = doc.tone.get(a.key) != 0f) { tuneKey = a.key }
                     }
                 }
                 val adj = adjustments.first { it.key == tuneKey }
@@ -569,32 +596,30 @@ fun PhotoEditorScreen(item: MediaItem) {
                     onChange = { edit(doc.copy(tone = doc.tone.with(tuneKey, it))) },
                     onDone = { done() },
                     onReset = { set(doc.copy(tone = doc.tone.with(tuneKey, 0f))) },
+                    icon = adjustIcon(tuneKey),
                 )
-                Hint("Slide left or right on the photo to change ${adj.label.lowercase()} too.")
-                if (doc.tone != Tone(filter = doc.tone.filter, filterAmount = doc.tone.filterAmount)) {
-                    Pill("Reset all adjustments", false, Icons.Rounded.RestartAlt) { set(doc.copy(tone = Tone(filter = doc.tone.filter, filterAmount = doc.tone.filterAmount))) }
-                }
             }
             "filters" -> {
                 val ids = listOf("none") + filterPresets.map { it.id }
                 val names = listOf("Original") + filterPresets.map { it.name }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(104.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(112.dp)) {
                     itemsIndexed(ids) { i, id ->
                         val on = doc.tone.filter == id
                         Column(
-                            Modifier.width(72.dp).clip(RoundedCornerShape(14.dp)).clickable {
+                            Modifier.width(76.dp).clip(RoundedCornerShape(16.dp)).clickable {
                                 set(doc.copy(tone = doc.tone.copy(filter = id, filterAmount = if (on) doc.tone.filterAmount else 1f)))
                             },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             val thumb = filterThumbs.getOrNull(i)
                             Box(
-                                Modifier.size(68.dp).clip(RoundedCornerShape(12.dp))
-                                    .border(if (on) 2.5.dp else 0.dp, if (on) Ink.accent else Color.Transparent, RoundedCornerShape(12.dp)),
+                                Modifier.size(72.dp).clip(RoundedCornerShape(16.dp))
+                                    .border(if (on) 2.5.dp else 0.dp, if (on) Ink.accent else Color.Transparent, RoundedCornerShape(16.dp)),
                             ) {
                                 if (thumb != null) Image(thumb, names[i], Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             }
-                            Text(names[i], color = if (on) Ink.accent else Ink.onGlass, fontSize = 11.5.sp, maxLines = 1)
+                            Spacer(Modifier.height(4.dp))
+                            Text(names[i], color = if (on) Ink.accent else Ink.muted, fontSize = 10.5.sp, maxLines = 1)
                         }
                     }
                 }
@@ -602,131 +627,202 @@ fun PhotoEditorScreen(item: MediaItem) {
                     EditSlider(
                         "Strength", "${(doc.tone.filterAmount * 100).roundToInt()}%", doc.tone.filterAmount, 0f..1f,
                         onChange = { edit(doc.copy(tone = doc.tone.copy(filterAmount = it))) }, onDone = { done() },
+                        icon = Icons.Rounded.Opacity,
                     )
                 }
             }
             "crop" -> {
-                PillRow {
+                TileRow {
                     for ((label, a) in aspects) {
-                        Pill(label, g.aspect == a) {
-                            val real = if (a < 0f) cw / ch else a
-                            val crop = if (a == 0f) g.crop else EditMath.cropForAspect(real, cw, ch, g.crop)
+                        val ratio = if (a < 0f) cw / ch else a
+                        GraphicTile(label, g.aspect == a, onClick = {
+                            val crop = if (a == 0f) g.crop else EditMath.cropForAspect(ratio, cw, ch, g.crop)
                             set(doc.copy(geometry = g.copy(aspect = a, crop = crop)))
-                        }
+                        }) { AspectShape(ratio, g.aspect == a) }
                     }
                 }
-                PillRow {
-                    Pill("Turn", false, Icons.Rounded.Rotate90DegreesCw) { set(doc.copy(geometry = EditMath.turnClockwise(g))) }
-                    Pill("Flip sideways", g.flipH, Icons.Rounded.Flip) { set(doc.copy(geometry = g.copy(flipH = !g.flipH))) }
-                    Pill("Flip upside down", g.flipV, Icons.Rounded.Flip) { set(doc.copy(geometry = g.copy(flipV = !g.flipV))) }
-                    Pill("Reset", false, Icons.Rounded.RestartAlt) { set(doc.copy(geometry = g.copy(crop = Crop(), aspect = 0f, rot90 = 0, flipH = false, flipV = false, rotate = 0f))) }
+                TileRow {
+                    IconTile(Icons.Rounded.Rotate90DegreesCw, "Turn", false) { set(doc.copy(geometry = EditMath.turnClockwise(g))) }
+                    IconTile(Icons.Rounded.Flip, "Mirror", g.flipH) { set(doc.copy(geometry = g.copy(flipH = !g.flipH))) }
+                    IconTile(Icons.Rounded.Flip, "Upside", g.flipV, iconRotation = 90f) { set(doc.copy(geometry = g.copy(flipV = !g.flipV))) }
+                    IconTile(Icons.Rounded.RestartAlt, "Reset", false, enabled = g.crop != Crop() || g.rot90 != 0 || g.flipH || g.flipV || g.rotate != 0f) {
+                        set(doc.copy(geometry = g.copy(crop = Crop(), aspect = 0f, rot90 = 0, flipH = false, flipV = false, rotate = 0f)))
+                    }
                 }
                 EditSlider(
                     "Straighten", "${"%.1f".format(g.rotate)}°", g.rotate, -Geometry.MAX_ROTATE..Geometry.MAX_ROTATE,
                     onChange = { edit(doc.copy(geometry = g.copy(rotate = (it * 10).roundToInt() / 10f))) }, onDone = { done() },
-                    onReset = { set(doc.copy(geometry = g.copy(rotate = 0f))) },
+                    onReset = { set(doc.copy(geometry = g.copy(rotate = 0f))) }, icon = Icons.Rounded.Straighten,
                 )
-                Hint("Drag the corners or edges to crop, or drag inside to move it.")
             }
             "perspective" -> {
-                PillRow {
-                    Pill("Tilt", perspMode == "tilt", Icons.Rounded.ViewInAr) { perspMode = "tilt" }
-                    Pill("Rotate", perspMode == "rotate", Icons.Rounded.RotateRight) { perspMode = "rotate" }
-                    Pill("Scale", perspMode == "scale", Icons.Rounded.OpenWith) { perspMode = "scale" }
-                    Pill("Free", perspMode == "free", Icons.Rounded.CropFree) { perspMode = "free" }
-                    Pill("Grid", showGrid, Icons.Rounded.GridOn) { showGrid = !showGrid }
+                TileRow {
+                    IconTile(Icons.Rounded.ThreeDRotation, "Tilt", perspMode == "tilt", changed = g.tiltX != 0f || g.tiltY != 0f) { perspMode = "tilt" }
+                    IconTile(Icons.Rounded.RotateRight, "Rotate", perspMode == "rotate", changed = g.rotate != 0f) { perspMode = "rotate" }
+                    IconTile(Icons.Rounded.OpenWith, "Scale", perspMode == "scale", changed = g.stretchX != 0f || g.stretchY != 0f) { perspMode = "scale" }
+                    IconTile(Icons.Rounded.CropFree, "Free", perspMode == "free", changed = g.corners.any { it != 0f }) { perspMode = "free" }
+                    TileGap()
+                    IconTile(Icons.Rounded.AutoFixHigh, "Automatic", perspMode == "auto") { perspMode = "auto" }
+                    IconTile(Icons.Rounded.FormatColorFill, "Fill", perspMode == "fill", changed = g.fill != Fill.Mirror) { perspMode = "fill" }
+                    IconTile(Icons.Rounded.GridOn, "Grid", showGrid) { showGrid = !showGrid }
+                    IconTile(Icons.Rounded.RestartAlt, "Reset", false, enabled = g.hasPerspective) { set(doc.copy(geometry = g.withoutPerspective())) }
                 }
                 when (perspMode) {
                     "tilt" -> {
-                        EditSlider("Up and down", "${"%.1f".format(g.tiltY)}°", g.tiltY, -Geometry.MAX_TILT..Geometry.MAX_TILT,
-                            { edit(doc.copy(geometry = g.copy(tiltY = it))) }, { done() }, { set(doc.copy(geometry = g.copy(tiltY = 0f))) })
-                        EditSlider("Left and right", "${"%.1f".format(g.tiltX)}°", g.tiltX, -Geometry.MAX_TILT..Geometry.MAX_TILT,
-                            { edit(doc.copy(geometry = g.copy(tiltX = it))) }, { done() }, { set(doc.copy(geometry = g.copy(tiltX = 0f))) })
+                        EditSlider("Tilt up and down", "${"%.1f".format(g.tiltY)}°", g.tiltY, -Geometry.MAX_TILT..Geometry.MAX_TILT,
+                            { edit(doc.copy(geometry = g.copy(tiltY = it))) }, { done() }, { set(doc.copy(geometry = g.copy(tiltY = 0f))) }, Icons.Rounded.SwapVert)
+                        EditSlider("Tilt left and right", "${"%.1f".format(g.tiltX)}°", g.tiltX, -Geometry.MAX_TILT..Geometry.MAX_TILT,
+                            { edit(doc.copy(geometry = g.copy(tiltX = it))) }, { done() }, { set(doc.copy(geometry = g.copy(tiltX = 0f))) }, Icons.Rounded.SwapHoriz)
                     }
                     "rotate" -> EditSlider("Rotate", "${"%.1f".format(g.rotate)}°", g.rotate, -Geometry.MAX_ROTATE..Geometry.MAX_ROTATE,
-                        { edit(doc.copy(geometry = g.copy(rotate = it))) }, { done() }, { set(doc.copy(geometry = g.copy(rotate = 0f))) })
+                        { edit(doc.copy(geometry = g.copy(rotate = it))) }, { done() }, { set(doc.copy(geometry = g.copy(rotate = 0f))) }, Icons.Rounded.RotateRight)
                     "scale" -> {
                         EditSlider("Stretch wide", "${signed(g.stretchX * 100)}%", g.stretchX, -Geometry.MAX_STRETCH..Geometry.MAX_STRETCH,
-                            { edit(doc.copy(geometry = g.copy(stretchX = it))) }, { done() }, { set(doc.copy(geometry = g.copy(stretchX = 0f))) })
+                            { edit(doc.copy(geometry = g.copy(stretchX = it))) }, { done() }, { set(doc.copy(geometry = g.copy(stretchX = 0f))) }, Icons.Rounded.UnfoldMore)
                         EditSlider("Stretch tall", "${signed(g.stretchY * 100)}%", g.stretchY, -Geometry.MAX_STRETCH..Geometry.MAX_STRETCH,
-                            { edit(doc.copy(geometry = g.copy(stretchY = it))) }, { done() }, { set(doc.copy(geometry = g.copy(stretchY = 0f))) })
+                            { edit(doc.copy(geometry = g.copy(stretchY = it))) }, { done() }, { set(doc.copy(geometry = g.copy(stretchY = 0f))) }, Icons.Rounded.Height)
                     }
-                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Hint("Drag any corner of the photo to where it should be.")
-                        Spacer(Modifier.weight(1f))
-                        if (g.corners.any { it != 0f }) Pill("Reset corners", false, Icons.Rounded.RestartAlt) { set(doc.copy(geometry = g.copy(corners = Geometry.NO_CORNERS))) }
+                    "free" -> TileRow {
+                        IconTile(Icons.Rounded.RestartAlt, "Corners", false, enabled = g.corners.any { it != 0f }) { set(doc.copy(geometry = g.copy(corners = Geometry.NO_CORNERS))) }
                     }
-                }
-                Text("Automatic", color = Ink.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                PillRow {
-                    for (mode in AutoMode.entries) Pill(mode.label, false, Icons.Rounded.AutoFixHigh) { runAuto(mode) }
-                    if (g.hasPerspective) Pill("Reset", false, Icons.Rounded.RestartAlt) { set(doc.copy(geometry = g.withoutPerspective())) }
-                }
-                Text("Fill the empty corners", color = Ink.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                PillRow {
-                    for (f in Fill.entries) Pill(f.label, g.fill == f, if (f == Fill.Crop) Icons.Rounded.Crop else Icons.Rounded.FormatColorFill) {
-                        set(doc.copy(geometry = g.copy(fill = f)))
+                    "auto" -> TileRow {
+                        IconTile(Icons.Rounded.Straighten, "Level", false) { runAuto(AutoMode.Level) }
+                        IconTile(Icons.Rounded.Apartment, "Upright", false) { runAuto(AutoMode.Upright) }
+                        IconTile(Icons.Rounded.ViewInAr, "Full", false) { runAuto(AutoMode.Full) }
+                    }
+                    else -> TileRow {
+                        for (f in Fill.entries) {
+                            val name = when (f) { Fill.Crop -> "Crop"; Fill.Stretch -> "Stretch"; else -> f.label }
+                            GraphicTile(name, g.fill == f, onClick = { set(doc.copy(geometry = g.copy(fill = f))) }) { FillSample(f, g.fill == f) }
+                        }
                     }
                 }
-                Hint(
-                    when (perspMode) {
-                        "tilt" -> "Drag up or down on the photo to tilt the top away or closer, sideways to turn it."
-                        "rotate" -> "Drag sideways on the photo to turn it."
-                        "scale" -> "Drag sideways to stretch it wider, up or down to stretch it taller."
-                        else -> "Corners can go past the edge to stretch the photo."
-                    },
-                )
             }
             "draw" -> {
-                PillRow {
-                    Pill("Pen", !highlighter, Icons.Rounded.Edit) { highlighter = false }
-                    Pill("Highlighter", highlighter, Icons.Rounded.Highlight) { highlighter = true }
-                    if (doc.strokes.isNotEmpty()) Pill("Clear drawing", false, Icons.Rounded.Delete) { set(doc.copy(strokes = emptyList())) }
+                TileRow {
+                    IconTile(Icons.Rounded.Edit, "Pen", !highlighter) { highlighter = false }
+                    IconTile(Icons.Rounded.Highlight, "Marker", highlighter) { highlighter = true }
+                    TileGap()
+                    for (s in listOf(0.005f, 0.012f, 0.024f, 0.045f)) {
+                        GraphicTile("", abs(penSize - s) < 0.001f, onClick = { penSize = s }) {
+                            Box(Modifier.size((6 + s * 500).dp.coerceAtMost(30.dp)).clip(CircleShape).background(Color(penColor)))
+                        }
+                    }
+                    TileGap()
+                    IconTile(Icons.Rounded.Delete, "Clear", false, enabled = doc.strokes.isNotEmpty()) { set(doc.copy(strokes = emptyList())) }
                 }
                 Swatches(penColors, penColor) { penColor = it }
-                EditSlider("Size", "${(penSize * 1000).roundToInt()}", penSize, 0.002f..0.06f, { penSize = it }, {})
-                EditSlider("Opacity", "${(penAlpha * 100).roundToInt()}%", penAlpha, 0.1f..1f, { penAlpha = it }, {})
+                EditSlider("Size", "${(penSize * 1000).roundToInt()}", penSize, 0.002f..0.06f, { penSize = it }, {}, icon = Icons.Rounded.LineWeight)
+                EditSlider("Opacity", "${(penAlpha * 100).roundToInt()}%", penAlpha, 0.1f..1f, { penAlpha = it }, {}, icon = Icons.Rounded.Opacity)
             }
             else -> {
                 val t = doc.texts.firstOrNull { it.id == selectedText }
-                PillRow {
-                    Pill("Add text", false, Icons.Rounded.Add) {
+                TileRow {
+                    IconTile(Icons.Rounded.Add, "Add", false) {
                         scope.launch {
                             val text = overlays.askName("Add text", action = "Add", hint = "Your text") ?: return@launch
-                            val item2 = TextItem(System.nanoTime(), text, color = 0xFFFFFFFF.toInt())
+                            val item2 = TextItem(System.nanoTime(), text)
                             set(history.doc.copy(texts = history.doc.texts + item2))
                             selectedText = item2.id
                         }
                     }
+                    IconTile(Icons.Rounded.Edit, "Words", false, enabled = t != null) {
+                        val tt = t ?: return@IconTile
+                        scope.launch {
+                            val text = overlays.askName("Change text", tt.text, "Save", "Your text") ?: return@launch
+                            set(history.doc.copy(texts = history.doc.texts.map { if (it.id == tt.id) it.copy(text = text) else it }))
+                        }
+                    }
+                    IconTile(Icons.Rounded.FormatBold, "Bold", t?.bold == true, enabled = t != null) {
+                        val tt = t ?: return@IconTile
+                        set(doc.copy(texts = doc.texts.map { if (it.id == tt.id) it.copy(bold = !it.bold) else it }))
+                    }
+                    IconTile(Icons.Rounded.Delete, "Delete", false, enabled = t != null) {
+                        val tt = t ?: return@IconTile
+                        set(doc.copy(texts = doc.texts.filter { it.id != tt.id })); selectedText = null
+                    }
                     if (t != null) {
-                        Pill("Change words", false, Icons.Rounded.Edit) {
-                            scope.launch {
-                                val text = overlays.askName("Change text", t.text, "Save", "Your text") ?: return@launch
-                                set(history.doc.copy(texts = history.doc.texts.map { if (it.id == t.id) it.copy(text = text) else it }))
+                        TileGap()
+                        listOf("Plain", "Shadow", "Box", "Outline").forEachIndexed { i, label ->
+                            GraphicTile(label, t.style == i, onClick = { set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(style = i) else it })) }) {
+                                TextStyleSample(i, Color(t.color))
                             }
                         }
-                        Pill("Bold", t.bold, Icons.Rounded.FormatBold) { set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(bold = !it.bold) else it })) }
-                        Pill("Delete", false, Icons.Rounded.Delete) { set(doc.copy(texts = doc.texts.filter { it.id != t.id })); selectedText = null }
                     }
                 }
-                if (t == null) {
-                    Hint(if (doc.texts.isEmpty()) "Add text, then drag it into place. Pinch with two fingers to size and turn it." else "Tap a text on the photo to change it.")
-                } else {
+                if (t != null) {
                     Swatches(penColors, t.color) { c -> set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(color = c) else it })) }
-                    PillRow {
-                        listOf("Plain", "Shadow", "Box", "Outline").forEachIndexed { i, label ->
-                            Pill(label, t.style == i) { set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(style = i) else it })) }
-                        }
-                    }
                     EditSlider("Size", "${(t.size * 1000).roundToInt()}", t.size, 0.015f..0.3f,
-                        { v -> edit(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(size = v) else it })) }, { done() })
+                        { v -> edit(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(size = v) else it })) }, { done() }, icon = Icons.Rounded.FormatSize)
                     EditSlider("Turn", "${t.rotation.roundToInt()}°", t.rotation, -180f..180f,
                         { v -> edit(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(rotation = v) else it })) }, { done() },
-                        { set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(rotation = 0f) else it })) })
+                        { set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(rotation = 0f) else it })) }, Icons.Rounded.RotateRight)
                 }
             }
         }
     }
+}
+
+/** The icon for each adjustment. */
+fun adjustIcon(key: String): ImageVector = when (key) {
+    "exposure" -> Icons.Rounded.Exposure
+    "brightness" -> Icons.Rounded.LightMode
+    "contrast" -> Icons.Rounded.Contrast
+    "highlights" -> Icons.Rounded.WbSunny
+    "shadows" -> Icons.Rounded.DarkMode
+    "saturation" -> Icons.Rounded.Palette
+    "vibrance" -> Icons.Rounded.ColorLens
+    "warmth" -> Icons.Rounded.Thermostat
+    "tint" -> Icons.Rounded.Gradient
+    "fade" -> Icons.Rounded.Opacity
+    "sharpen" -> Icons.Rounded.Details
+    "vignette" -> Icons.Rounded.Vignette
+    "grain" -> Icons.Rounded.Grain
+    else -> Icons.Rounded.Tune
+}
+
+/** A small picture of what each fill does to the empty corners. */
+@Composable
+private fun FillSample(f: Fill, on: Boolean) {
+    val accent = Ink.accent
+    Canvas(Modifier.size(32.dp)) {
+        val w = size.width; val h = size.height
+        val photo = if (on) accent else Color(0xFF8FA6C8)
+        val bg = when (f) {
+            Fill.Black -> Color.Black
+            Fill.White -> Color.White
+            Fill.Blur -> photo.copy(alpha = 0.35f)
+            Fill.Mirror, Fill.Stretch -> photo.copy(alpha = 0.6f)
+            Fill.Crop -> Color.Transparent
+        }
+        drawRect(bg, Offset.Zero, Size(w, h))
+        // A tilted photo in the middle.
+        val path = Path().apply {
+            moveTo(w * 0.22f, h * 0.12f); lineTo(w * 0.78f, h * 0.12f); lineTo(w * 0.92f, h * 0.88f); lineTo(w * 0.08f, h * 0.88f); close()
+        }
+        drawPath(path, photo)
+        if (f == Fill.Crop) drawRect(Color.White, Offset(w * 0.24f, h * 0.2f), Size(w * 0.52f, h * 0.6f), style = Stroke(1.5.dp.toPx()))
+        if (f == Fill.Stretch) for (k in 0..2) drawLine(Color.White.copy(alpha = 0.7f), Offset(w * (0.05f + k * 0.04f), h * 0.2f), Offset(w * (0.05f + k * 0.04f), h * 0.8f), 1.dp.toPx())
+        drawRect(Ink.muted.copy(alpha = 0.5f), Offset.Zero, Size(w, h), style = Stroke(1.dp.toPx()))
+    }
+}
+
+/** "Aa" drawn in one of the text styles. */
+@Composable
+private fun TextStyleSample(style: Int, color: Color) {
+    val light = (color.red * 0.3f + color.green * 0.59f + color.blue * 0.11f) > 0.5f
+    val box = if (style == 2) Modifier.clip(RoundedCornerShape(6.dp)).background(if (light) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.85f)).padding(horizontal = 4.dp)
+    else Modifier
+    Text(
+        "Aa", color = color, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = box,
+        style = androidx.compose.ui.text.TextStyle(
+            shadow = when (style) {
+                1 -> androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 6f)
+                3 -> androidx.compose.ui.graphics.Shadow(if (light) Color.Black else Color.White, Offset.Zero, 3f)
+                else -> null
+            },
+        ),
+    )
 }
 
 /** True when canvas point [p] lands on text [t]. */

@@ -34,6 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FirstPage
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Hd
+import androidx.compose.material.icons.rounded.LastPage
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Sd
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Crop
@@ -290,6 +297,8 @@ fun VideoEditorScreen(item: MediaItem) {
         canRedo = history.canRedo && live == null,
         onUndo = { if (history.canUndo) history.index-- ; selectedText = null },
         onRedo = { if (history.canRedo) history.index++ },
+        canReset = !doc.isUnchanged && live == null,
+        onResetAll = { set(VideoDoc()); selectedText = null; player.seekTo(0) },
         onBack = { scope.launch { if (history.doc.isUnchanged || overlays.confirm("Leave without saving?", "Your changes to this video will be lost.", "Leave")) nav.pop() } },
         onCompare = null,
         onSave = { save() },
@@ -465,79 +474,106 @@ fun VideoEditorScreen(item: MediaItem) {
         when (tool) {
             "trim" -> {
                 val end = if (doc.trimEnd > 0) doc.trimEnd else duration
-                Text(
-                    "${formatDuration(doc.trimStart)} to ${formatDuration(end)} · ${formatDuration(((end - doc.trimStart) / doc.speed).toLong())} long",
-                    color = Ink.onGlass, fontSize = 14.sp, modifier = Modifier.padding(vertical = 4.dp),
-                )
-                PillRow {
-                    Pill("Start here", false) { set(doc.copy(trimStart = position.coerceAtMost(end - 500).coerceAtLeast(0))) }
-                    Pill("End here", false) { set(doc.copy(trimEnd = position.coerceAtLeast(doc.trimStart + 500))) }
-                    if (doc.trimStart > 0 || doc.trimEnd > 0) Pill("Reset", false, Icons.Rounded.RestartAlt) { set(doc.copy(trimStart = 0, trimEnd = -1)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Timer, null, tint = Ink.muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(formatDuration(((end - doc.trimStart) / doc.speed).toLong()), color = Ink.onGlass, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Text("${formatDuration(doc.trimStart)} – ${formatDuration(end)}", color = Ink.muted, fontSize = 12.5.sp)
                 }
-                Hint("Drag the ends of the strip to trim. Tap the strip to jump there.")
+                TileRow {
+                    IconTile(Icons.Rounded.FirstPage, "Start here", false) { set(doc.copy(trimStart = position.coerceAtMost(end - 500).coerceAtLeast(0))) }
+                    IconTile(Icons.Rounded.LastPage, "End here", false) { set(doc.copy(trimEnd = position.coerceAtLeast(doc.trimStart + 500))) }
+                    IconTile(Icons.Rounded.RestartAlt, "Reset", false, enabled = doc.trimStart > 0 || doc.trimEnd > 0) { set(doc.copy(trimStart = 0, trimEnd = -1)) }
+                }
             }
             "crop" -> {
-                PillRow {
-                    for ((label, a) in videoAspects) Pill(label, doc.aspect == a) {
-                        val real = if (a < 0f) ow.toFloat() / oh else a
-                        set(doc.copy(aspect = a, crop = if (a == 0f) doc.crop else EditMath.cropForAspect(real, ow.toFloat(), oh.toFloat(), doc.crop)))
+                TileRow {
+                    for ((label, a) in videoAspects) {
+                        val ratio = if (a < 0f) ow.toFloat() / oh else a
+                        GraphicTile(label, doc.aspect == a, onClick = {
+                            set(doc.copy(aspect = a, crop = if (a == 0f) doc.crop else EditMath.cropForAspect(ratio, ow.toFloat(), oh.toFloat(), doc.crop)))
+                        }) { AspectShape(ratio, doc.aspect == a) }
                     }
                 }
-                PillRow {
-                    Pill("Turn", false, Icons.Rounded.Rotate90DegreesCw) {
+                TileRow {
+                    IconTile(Icons.Rounded.Rotate90DegreesCw, "Turn", false) {
                         val c = doc.crop
                         set(doc.copy(rot90 = (doc.rot90 + 1) % 4, crop = Crop(1f - c.b, c.l, 1f - c.t, c.r), aspect = if (doc.aspect > 0f) 1f / doc.aspect else doc.aspect))
                     }
-                    Pill("Flip sideways", doc.flipH, Icons.Rounded.Flip) { set(doc.copy(flipH = !doc.flipH)) }
-                    Pill("Flip upside down", doc.flipV, Icons.Rounded.Flip) { set(doc.copy(flipV = !doc.flipV)) }
-                    Pill("Reset", false, Icons.Rounded.RestartAlt) { set(doc.copy(crop = Crop(), aspect = 0f, rot90 = 0, flipH = false, flipV = false)) }
+                    IconTile(Icons.Rounded.Flip, "Mirror", doc.flipH) { set(doc.copy(flipH = !doc.flipH)) }
+                    IconTile(Icons.Rounded.Flip, "Upside", doc.flipV, iconRotation = 90f) { set(doc.copy(flipV = !doc.flipV)) }
+                    IconTile(Icons.Rounded.RestartAlt, "Reset", false, enabled = doc.crop != Crop() || doc.rot90 != 0 || doc.flipH || doc.flipV) {
+                        set(doc.copy(crop = Crop(), aspect = 0f, rot90 = 0, flipH = false, flipV = false))
+                    }
                 }
-                Hint("Drag the corners or edges to crop, or drag inside to move it.")
             }
             "adjust" -> {
                 val list = adjustments.filter { it.videoToo }
-                PillRow {
-                    for (a in list) {
-                        val v = doc.tone.get(a.key)
-                        Pill(if (v != 0f) "${a.label} ${signed(v * 100)}" else a.label, tuneKey == a.key) { tuneKey = a.key }
-                    }
+                TileRow {
+                    for (a in list) IconTile(adjustIcon(a.key), a.label, tuneKey == a.key, changed = doc.tone.get(a.key) != 0f) { tuneKey = a.key }
                 }
                 val adj = list.firstOrNull { it.key == tuneKey } ?: list.first()
                 val v = doc.tone.get(adj.key)
                 EditSlider(adj.label, signed(v * 100), v, -1f..1f,
-                    { edit(doc.copy(tone = doc.tone.with(adj.key, it))) }, { done() }, { set(doc.copy(tone = doc.tone.with(adj.key, 0f))) })
+                    { edit(doc.copy(tone = doc.tone.with(adj.key, it))) }, { done() }, { set(doc.copy(tone = doc.tone.with(adj.key, 0f))) }, adjustIcon(adj.key))
             }
             "looks" -> {
-                PillRow {
-                    Pill("Original", doc.tone.filter == "none") { set(doc.copy(tone = doc.tone.copy(filter = "none"))) }
-                    for (f in filterPresets) Pill(f.name, doc.tone.filter == f.id) { set(doc.copy(tone = doc.tone.copy(filter = f.id, filterAmount = 1f))) }
+                val still = frames.getOrNull(frames.size / 2)
+                TileRow {
+                    val ids = listOf("none") + filterPresets.map { it.id }
+                    val names = listOf("Original") + filterPresets.map { it.name }
+                    ids.forEachIndexed { i, id ->
+                        val on = doc.tone.filter == id
+                        Column(
+                            Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable { set(doc.copy(tone = doc.tone.copy(filter = id, filterAmount = 1f))) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier.size(68.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f))
+                                    .border(if (on) 2.5.dp else 0.dp, if (on) Ink.accent else Color.Transparent, RoundedCornerShape(16.dp)),
+                            ) {
+                                if (still != null) Image(
+                                    still, names[i], Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                                    colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                                        androidx.compose.ui.graphics.ColorMatrix(ColorMath.matrix(Tone(filter = id))),
+                                    ),
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(names[i], color = if (on) Ink.accent else Ink.muted, fontSize = 10.5.sp, maxLines = 1)
+                        }
+                    }
                 }
                 if (doc.tone.filter != "none") EditSlider("Strength", "${(doc.tone.filterAmount * 100).roundToInt()}%", doc.tone.filterAmount, 0f..1f,
-                    { edit(doc.copy(tone = doc.tone.copy(filterAmount = it))) }, { done() })
-                Hint("Looks change colour only. Vignette and grain are for photos.")
+                    { edit(doc.copy(tone = doc.tone.copy(filterAmount = it))) }, { done() }, icon = Icons.Rounded.Opacity)
             }
             "speed" -> {
-                PillRow { for (s in speeds) Pill(if (s == 1f) "Normal" else "${s}x".replace(".0x", "x"), doc.speed == s) { set(doc.copy(speed = s)) } }
-                Hint("Slow motion plays smoothest from videos filmed at a high frame rate.")
+                TileRow {
+                    for (s in speeds) {
+                        val label = if (s == 1f) "1x" else "${s}x".replace(".0x", "x")
+                        GraphicTile(if (s < 1f) "Slow" else if (s == 1f) "Normal" else "Fast", doc.speed == s, onClick = { set(doc.copy(speed = s)) }) {
+                            Text(label, color = if (doc.speed == s) Ink.accent else Ink.onGlass, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
             }
             "sound" -> {
-                PillRow {
-                    Pill(if (doc.mute) "Sound off" else "Sound on", !doc.mute, if (doc.mute) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp) { set(doc.copy(mute = !doc.mute)) }
+                TileRow {
+                    IconTile(Icons.Rounded.VolumeUp, "Sound on", !doc.mute) { set(doc.copy(mute = false)) }
+                    IconTile(Icons.Rounded.VolumeOff, "Mute", doc.mute) { set(doc.copy(mute = true)) }
+                    TileGap()
+                    IconTile(Icons.Rounded.HighQuality, "Original", doc.shortSide == 0) { set(doc.copy(shortSide = 0)) }
+                    IconTile(Icons.Rounded.Hd, "1080p", doc.shortSide == 1080) { set(doc.copy(shortSide = 1080)) }
+                    IconTile(Icons.Rounded.Sd, "720p", doc.shortSide == 720) { set(doc.copy(shortSide = 720)) }
                 }
                 if (!doc.mute) EditSlider("Volume", "${(doc.volume * 100).roundToInt()}%", doc.volume, 0f..2f,
-                    { edit(doc.copy(volume = it)) }, { done() }, { set(doc.copy(volume = 1f)) })
-                Text("Saved size", color = Ink.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                PillRow {
-                    Pill("Original", doc.shortSide == 0, Icons.Rounded.HighQuality) { set(doc.copy(shortSide = 0)) }
-                    Pill("1080p", doc.shortSide == 1080) { set(doc.copy(shortSide = 1080)) }
-                    Pill("720p", doc.shortSide == 720) { set(doc.copy(shortSide = 720)) }
-                }
-                Hint("Above 100% the preview plays at full volume; the saved video is louder.")
+                    { edit(doc.copy(volume = it)) }, { done() }, { set(doc.copy(volume = 1f)) }, Icons.Rounded.VolumeUp)
             }
             else -> {
                 val t = doc.texts.firstOrNull { it.id == selectedText }
-                PillRow {
-                    Pill("Add text", false, Icons.Rounded.Add) {
+                TileRow {
+                    IconTile(Icons.Rounded.Add, "Add", false) {
                         scope.launch {
                             val text = overlays.askName("Add text", action = "Add", hint = "Your text") ?: return@launch
                             val n = TextItem(System.nanoTime(), text, y = 0.8f)
@@ -545,27 +581,34 @@ fun VideoEditorScreen(item: MediaItem) {
                             selectedText = n.id
                         }
                     }
+                    IconTile(Icons.Rounded.Edit, "Words", false, enabled = t != null) {
+                        val tt = t ?: return@IconTile
+                        scope.launch {
+                            val text = overlays.askName("Change text", tt.text, "Save", "Your text") ?: return@launch
+                            set(history.doc.copy(texts = history.doc.texts.map { if (it.id == tt.id) it.copy(text = text) else it }))
+                        }
+                    }
+                    IconTile(Icons.Rounded.FormatBold, "Bold", t?.bold == true, enabled = t != null) {
+                        val tt = t ?: return@IconTile
+                        set(doc.copy(texts = doc.texts.map { if (it.id == tt.id) it.copy(bold = !it.bold) else it }))
+                    }
+                    IconTile(Icons.Rounded.Delete, "Delete", false, enabled = t != null) {
+                        val tt = t ?: return@IconTile
+                        set(doc.copy(texts = doc.texts.filter { it.id != tt.id })); selectedText = null
+                    }
                     if (t != null) {
-                        Pill("Change words", false, Icons.Rounded.Edit) {
-                            scope.launch {
-                                val text = overlays.askName("Change text", t.text, "Save", "Your text") ?: return@launch
-                                set(history.doc.copy(texts = history.doc.texts.map { if (it.id == t.id) it.copy(text = text) else it }))
+                        TileGap()
+                        listOf("Plain", "Shadow", "Box", "Outline").forEachIndexed { i, label ->
+                            IconTile(Icons.Rounded.TextFields, label, t.style == i) {
+                                set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(style = i) else it }))
                             }
                         }
-                        Pill("Bold", t.bold, Icons.Rounded.FormatBold) { set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(bold = !it.bold) else it })) }
-                        Pill("Delete", false, Icons.Rounded.Delete) { set(doc.copy(texts = doc.texts.filter { it.id != t.id })); selectedText = null }
                     }
                 }
-                if (t == null) Hint(if (doc.texts.isEmpty()) "Add words over the whole video. Drag to place, pinch to size and turn." else "Tap words on the video to change them.")
-                else {
+                if (t != null) {
                     Swatches(penColors, t.color) { c -> set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(color = c) else it })) }
-                    PillRow {
-                        listOf("Plain", "Shadow", "Box", "Outline").forEachIndexed { i, label ->
-                            Pill(label, t.style == i) { set(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(style = i) else it })) }
-                        }
-                    }
                     EditSlider("Size", "${(t.size * 1000).roundToInt()}", t.size, 0.015f..0.3f,
-                        { v -> edit(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(size = v) else it })) }, { done() })
+                        { v -> edit(doc.copy(texts = doc.texts.map { if (it.id == t.id) it.copy(size = v) else it })) }, { done() }, icon = Icons.Rounded.FormatSize)
                 }
             }
         }
