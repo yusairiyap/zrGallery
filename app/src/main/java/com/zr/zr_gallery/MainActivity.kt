@@ -111,6 +111,11 @@ class MainActivity : FragmentActivity() {
                                     PermissionGate {
                                         NavHost(nav) { route -> Screen(route) }
                                     }
+                                    // Sticker edit mode: the bar with Add and Done, and back leaves the mode.
+                                    androidx.activity.compose.BackHandler(enabled = com.zr.zr_gallery.ui.sticker.StickerEdit.editing) {
+                                        com.zr.zr_gallery.ui.sticker.StickerEdit.stop()
+                                    }
+                                    com.zr.zr_gallery.ui.sticker.StickerOverlay()
                                     overlays.Host()
                                 }
                                 ThemeSwitchOverlay()
@@ -149,6 +154,10 @@ private fun Screen(route: Route) {
         Route.Vault -> VaultScreen()
         is Route.Picker -> PickerScreen(route)
         is Route.SettingsPage -> SettingsPageScreen(route.category)
+        is Route.StickerMaker -> com.zr.zr_gallery.ui.sticker.StickerMakerScreen(route)
+        Route.Stickers -> com.zr.zr_gallery.ui.sticker.StickerLibraryScreen()
+        is Route.Editor -> if (route.item.isVideo) com.zr.zr_gallery.ui.editor.VideoEditorScreen(route.item)
+            else com.zr.zr_gallery.ui.editor.PhotoEditorScreen(route.item)
     }
 }
 

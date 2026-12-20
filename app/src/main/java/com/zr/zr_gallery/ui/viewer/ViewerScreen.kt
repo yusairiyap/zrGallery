@@ -40,7 +40,9 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FileCopy
@@ -241,8 +243,10 @@ fun ViewerScreen(route: Route.Viewer) {
                 current, "${index + 1} / ${items.size}", settings.isFavorite(current.key),
                 onBack = { nav.pop() },
                 onFavorite = { settings.toggleFavorite(current.key) },
+                onEdit = { nav.push(Route.Editor(current)) },
                 menu = {
                     buildList {
+                        add(MenuEntry.Item(Icons.Rounded.Edit, if (current.isVideo) "Edit video" else "Edit photo") { nav.push(Route.Editor(current)) })
                         add(MenuEntry.Item(Icons.Rounded.Info, "Details") {
                             scope.launch { overlays.sheet<Unit> { DetailsSheet(current) } }
                         })
@@ -257,7 +261,9 @@ fun ViewerScreen(route: Route.Viewer) {
                                 overlays.toast(if (added == 0) "Already in $name" else "Added to $name")
                             }
                         })
-                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Start a collage") { nav.push(Route.Collage(ids = listOf(current.key))) })
+                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Create…", if (current.isVideo) "Collage" else "Collage or sticker") {
+                            com.zr.zr_gallery.ui.sticker.createFrom(listOf(current), scope, overlays, nav)
+                        })
                         add(MenuEntry.Divider)
                         val folderId = if (source?.isFolder == true) source.id else null
                         add(MenuEntry.Item(Icons.Outlined.DriveFileMove, "Move to folder") {
@@ -323,7 +329,7 @@ private val dateFormat = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
 private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
 @Composable
-private fun TopBar(item: MediaItem, position: String, favorite: Boolean, onBack: () -> Unit, onFavorite: () -> Unit, menu: () -> List<MenuEntry>) {
+private fun TopBar(item: MediaItem, position: String, favorite: Boolean, onBack: () -> Unit, onFavorite: () -> Unit, onEdit: () -> Unit, menu: () -> List<MenuEntry>) {
     val overlays = LocalOverlays.current
     val anchor = rememberAnchor()
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = statusTop() + 10.dp)) {
@@ -342,7 +348,7 @@ private fun TopBar(item: MediaItem, position: String, favorite: Boolean, onBack:
                         if (item.width > 0) add(118f to (Icons.Rounded.AspectRatio to "${item.shownWidth} × ${item.shownHeight}"))
                     }
                     val showPos = maxWidth >= 200.dp
-                    var budget = maxWidth.value - 140f - if (showPos) 64f else 0f
+                    var budget = maxWidth.value - 140f - (if (showPos) 64f else 0f)
                     val shown = chips.takeWhile { (w, _) -> (w <= budget).also { if (it) budget -= w } }
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (item.isVideo) Icons.Outlined.PlayCircleOutline else Icons.Outlined.Image, null, tint = Ink.accent, modifier = Modifier.size(17.dp))
@@ -364,6 +370,8 @@ private fun TopBar(item: MediaItem, position: String, favorite: Boolean, onBack:
                 }
             }
             Spacer(Modifier.width(if (small) 6.dp else 10.dp))
+            GlassIconButton(Icons.Rounded.Edit, if (item.isVideo) "Edit video" else "Edit photo", onEdit, size = button)
+            Spacer(Modifier.width(if (small) 4.dp else 8.dp))
             GlassIconButton(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", onFavorite, size = button, active = favorite)
             Spacer(Modifier.width(if (small) 4.dp else 8.dp))
             GlassIconButton(Icons.Rounded.MoreVert, "More", { overlays.menu(anchor.rect, menu()) }, Modifier.anchor(anchor), size = button)

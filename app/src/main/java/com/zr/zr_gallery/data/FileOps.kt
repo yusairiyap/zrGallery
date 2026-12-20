@@ -116,11 +116,58 @@ class FileOps(private val context: Context, private val repo: MediaRepository) {
             insert(name, mime, clean(relativePath), video = false) { it.write(bytes) }
         }.also { repo.refresh(300) }
 
+    /**
+     * Saves an edited photo or video from [file] as a new file in
+     * [relativePath], dated like the original ([takenMs]) so it sits next to it.
+     */
+    suspend fun saveEditedCopy(file: java.io.File, name: String, mime: String, relativePath: String, takenMs: Long, video: Boolean): Uri? =
+        withContext(Dispatchers.IO) {
+            insert(name, mime, clean(relativePath), video, extra = {
+                if (takenMs > 0) put(MediaStore.MediaColumns.DATE_TAKEN, takenMs)
+            }) { out -> file.inputStream().use { it.copyTo(out) } }
+        }.also { repo.refresh(300) }
+
+    /**
+     * Writes [file] over [item]'s own file. Android asks the user to allow
+     * it first. True when the original was replaced.
+     */
+    suspend fun replaceWith(item: MediaItem, file: java.io.File): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val req = MediaStore.createWriteRequest(resolver, listOf(item.uri))
+            if (!ActivityBridge.ask(req.intentSender)) return false
+        }
+        val ok = withContext(Dispatchers.IO) {
+            fun write(): Boolean {
+                val out = resolver.openOutputStream(item.uri, "wt") ?: return false
+                out.use { o -> file.inputStream().use { it.copyTo(o) } }
+                return true
+            }
+            try {
+                write()
+            } catch (e: RecoverableSecurityException) {
+                val allowed = withContext(Dispatchers.Main) { ActivityBridge.ask(e.userAction.actionIntent.intentSender) }
+                allowed && try { write() } catch (_: Exception) { false }
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (ok && !item.isVideo) {
+            // The new picture is saved upright, so the old turn tag no longer applies.
+            try {
+                resolver.update(item.uri, ContentValues().apply { put(MediaStore.Images.Media.ORIENTATION, 0) }, null, null)
+            } catch (_: Exception) {
+            }
+        }
+        repo.refresh(300)
+        return ok
+    }
+
     private fun insert(
         name: String,
         mime: String,
         path: String,
         video: Boolean,
+        extra: ContentValues.() -> Unit = {},
         write: (java.io.OutputStream) -> Unit,
     ): Uri? {
         val collection = if (video) {
@@ -133,6 +180,7 @@ class FileOps(private val context: Context, private val repo: MediaRepository) {
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH, path)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
+            extra()
         }
         val uri = resolver.insert(collection, values) ?: return null
         try {

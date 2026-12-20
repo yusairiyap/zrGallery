@@ -131,6 +131,16 @@ import com.zr.zr_gallery.ui.theme.Ink
 import com.zr.zr_gallery.ui.theme.gridColumnsFor
 import kotlinx.coroutines.launch
 import com.zr.zr_gallery.ui.viewer.useAs
+import com.zr.zr_gallery.ui.sticker.StickerEdit
+import com.zr.zr_gallery.ui.sticker.StickerLayer
+import com.zr.zr_gallery.ui.sticker.createFrom
+import com.zr.zr_gallery.ui.sticker.rememberStickerTarget
+import com.zr.zr_gallery.ui.common.deleteFolder
+import com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle
+import com.zr.zr_gallery.data.tileSurface
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.ui.zIndex
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -169,6 +179,15 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
     var pinching by remember { mutableStateOf(false) }
     val customId = source.customId
     val accent = MaterialTheme.colorScheme.primary
+    val stickers = app.stickers
+    val stickerSurface = "album:${source.id}"
+    val entry = com.zr.zr_gallery.ui.nav.LocalEntry.current
+    val onTop = embedded || nav.top.key == entry?.key
+    // In sticker edit mode, the Add button puts new stickers on the page that is showing.
+    androidx.compose.runtime.LaunchedEffect(StickerEdit.editing, onTop) {
+        if (StickerEdit.editing && onTop) StickerEdit.setTarget(stickerSurface, source.name)
+    }
+    val stickersInFront = stickers.inFront || StickerEdit.editing
 
     BackHandler(enabled = selecting || arranging) { selected.clear(); arranging = false }
 
@@ -225,6 +244,11 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             })
         })
         if (background != null) add(MenuEntry.Item(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(source.id, null) })
+        add(MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Sticker", stickerMenuSubtitle(stickerSurface)) {
+            // Edit mode: the bar at the top has Add, Reset and Remove.
+            selected.clear(); arranging = false
+            StickerEdit.start(stickerSurface, source.name)
+        })
         if (!source.isSmart && !inVault && !custom) add(MenuEntry.Item(Icons.Rounded.Lock, "Move folder to vault") {
             settings.setAlbumHidden(source.id, true)
             if (!embedded) nav.pop()
@@ -233,6 +257,21 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             settings.setAlbumHidden(source.id, false)
             nav.pop()
         })
+        if (custom) add(MenuEntry.Item(Icons.Rounded.Delete, "Delete album", "Your photos and videos stay where they are", danger = true) {
+            scope.launch {
+                if (overlays.confirm("Delete \"${source.name}\"?", "Only the album goes. Your photos and videos stay where they are.")) {
+                    settings.deleteAlbum(customId!!)
+                    app.stickers.clearGroup(stickerSurface)
+                    if (!embedded) nav.pop()
+                }
+            }
+        })
+        if (source.isFolder && !inVault) add(MenuEntry.Item(Icons.Rounded.Delete, "Delete folder", "Moves its ${visible.size} items to the phone's trash", danger = true) {
+            scope.launch {
+                val gone = deleteFolder(overlays, source.name, all)
+                if (gone && !embedded) nav.pop()
+            }
+        })
         if (!custom) { add(MenuEntry.Divider); addAll(itemSortEntries(settings)) }
     }
 
@@ -240,8 +279,12 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
         background = {
             if (!embedded) AppBackdrop(Modifier.fillMaxSize())
             if (background != null) FolderBackground(background, Modifier.fillMaxSize(), full = settings.hqBackgrounds)
+            // Stickers behind the photos, on the background.
+            if (!stickersInFront) StickerLayer(stickerSurface, Modifier.fillMaxSize(), source.name)
         },
         bars = {
+            // Stickers over the photos, under the bars.
+            if (stickersInFront) StickerLayer(stickerSurface, Modifier.fillMaxSize(), source.name)
             // Top bar.
             Row(
                 Modifier.fillMaxWidth()
@@ -294,8 +337,8 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     shape = RoundedCornerShape(32.dp), strong = true,
                 ) {
                     val actions = buildList<@Composable () -> Unit> {
-                        add { ActionButton(Icons.Rounded.DashboardCustomize, "Collage") {
-                            val ids = selectedItems().map { it.key }; selected.clear(); nav.push(Route.Collage(ids = ids))
+                        add { ActionButton(Icons.Rounded.AutoAwesome, "Create") {
+                            createFrom(selectedItems(), scope, overlays, nav) { selected.clear() }
                         } }
                         add { ActionButton(Icons.Rounded.Slideshow, "Slideshow") { nav.push(Route.Slideshow(selectedItems())) } }
                         add { ActionButton(Icons.Rounded.Favorite, "Favorite") {
@@ -364,10 +407,17 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             val tile: @Composable (Int, MediaItem, Modifier) -> Unit = { i, item, mod ->
                 var wasSelected by remember { mutableStateOf(false) }
                 var draggedOut by remember { mutableStateOf(false) }
+                // Stickers stuck to this photo ride along with it when the grid
+                // scrolls or a pinch changes the columns.
+                val onTile = tileSurface(source.id, item.key)
+                val tileStickers = stickers.count(onTile) > 0
+                Box(mod.zIndex(if (tileStickers) 1f else 0f).then(rememberStickerTarget(onTile, stickerSurface))) {
                 AssetTile(
                     item, cellPx,
-                    mod.tileGestures(
-                        enabled = !arranging,
+                    Modifier.fillMaxSize().tileGestures(
+                        // In sticker edit mode photos don't open or select;
+                        // Done in the sticker bar brings that back.
+                        enabled = !arranging && !StickerEdit.editing,
                         onTap = { if (selecting) toggle(item) else openViewer(i) },
                         onLongPress = {
                             draggedOut = false
@@ -389,14 +439,18 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     // One per row: show the original photo, not a thumbnail.
                     full = columns == 1,
                 )
+                if (tileStickers) StickerLayer(onTile, Modifier.matchParentSize(), source.name)
+                }
             }
             // Wide screens show more columns than the saved setting, so a pinch
             // asks for one more or fewer on screen and saves whichever setting
             // gives the nearest count in that direction.
             val minCols = gridColumnsFor(1, widthDp)
             val maxCols = gridColumnsFor(8, widthDp)
+            val pinch = !StickerEdit.editing
             val gridMod = Modifier.fillMaxSize().alpha(gridAlpha)
                 .pinchColumns(columns, minCols, maxCols, { target ->
+                    if (!pinch) return@pinchColumns
                     val fewer = target < columns
                     (1..8).map { it to gridColumnsFor(it, widthDp) }
                         .filter { (_, shown) -> if (fewer) shown < columns else shown > columns }

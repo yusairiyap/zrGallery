@@ -85,8 +85,11 @@ fun AlbumCard(
     val r = (settings.tileRadius * 2).coerceAtMost(44)
     val shape = RoundedCornerShape(r.dp)
     val outer = RoundedCornerShape((if (r == 0) 0 else r + 2).dp)
+    // The card is clipped to its rounded shape; its stickers sit on top in an
+    // unclipped layer so they can hang over the edge.
+    Box(modifier) {
     Box(
-        modifier
+        Modifier.fillMaxSize()
             .shadow(if (lifted) 18.dp else 8.dp, outer, ambientColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f), spotColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f))
             .border(2.5.dp, border, outer)
             .clip(shape)
@@ -134,5 +137,7 @@ fun AlbumCard(
                 Icon(Icons.Rounded.PushPin, null, tint = Color.White, modifier = Modifier.size(15.dp))
             }
         }
+    }
+    com.zr.zr_gallery.ui.sticker.StickerLayer("card:${source.id}", Modifier.matchParentSize(), "${source.name} card")
     }
 }

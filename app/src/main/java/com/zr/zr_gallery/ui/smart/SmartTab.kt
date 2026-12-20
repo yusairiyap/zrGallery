@@ -89,7 +89,7 @@ fun SmartTab() {
         LazyVerticalGrid(
             GridCells.Fixed(columns),
             Modifier.fillMaxSize().alpha(peekAlpha)
-                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setSmartColumns(it) }, { pinching = it })
+                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { if (!com.zr.zr_gallery.ui.sticker.StickerEdit.editing) settings.setSmartColumns(it) }, { pinching = it && !com.zr.zr_gallery.ui.sticker.StickerEdit.editing })
                 .softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
             gridState,
             contentPadding = PaddingValues(start = (settings.albumGap + 2).dp, end = (settings.albumGap + 2).dp),
@@ -109,6 +109,9 @@ fun SmartTab() {
                 items(albums, key = { it.id }) { a ->
                     // Cards glide to their new places when a pinch changes the columns, as on the Albums tab.
                     AlbumCard(a, Modifier.animateItem().aspectRatio(0.82f), onClick = { nav.push(Route.Album(a)) })
+                }
+                if (g.title == "Made in zrGallery") item(key = "stickers") {
+                    com.zr.zr_gallery.ui.sticker.StickersCard(Modifier.animateItem().aspectRatio(0.82f)) { nav.push(Route.Stickers) }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "end") {

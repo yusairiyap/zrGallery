@@ -63,6 +63,18 @@ sealed class Route {
     }
 
     data class SettingsPage(val category: String) : Route()
+
+    /**
+     * Cut the subjects out of [items] into one sticker, or edit the saved
+     * sticker [editId] again. [onSaved] gets the sticker's id.
+     */
+    data class StickerMaker(val items: List<MediaItem>, val editId: String? = null, val onSaved: ((String) -> Unit)? = null) : Route()
+
+    /** The sticker library, from "Made in zrGallery". */
+    data object Stickers : Route()
+
+    /** The photo or video editor for [item]. */
+    data class Editor(val item: MediaItem) : Route()
 }
 
 class Entry(val route: Route, val key: String) {

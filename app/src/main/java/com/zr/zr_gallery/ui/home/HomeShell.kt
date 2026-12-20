@@ -62,6 +62,7 @@ fun HomeShell() {
     // Tabs opened at least once stay composed, so switching back is instant.
     val opened = remember { mutableSetOf(0) }
     opened += index
+    androidx.compose.runtime.SideEffect { com.zr.zr_gallery.ui.sticker.StickerEdit.homeTab = index }
     // The nav bar slides away while scrolling down and comes back on any
     // scroll up or at the top, like One UI's gallery.
     var navHidden by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -95,6 +96,8 @@ fun HomeShell() {
             val nav = @Composable { m: Modifier ->
                 GlassNav(tabs, index, vertical = tablet, modifier = m, onChange = { i ->
                     if (i != index) {
+                        // A sticker's panel belongs to the tab it is on.
+                        com.zr.zr_gallery.ui.sticker.StickerEdit.selected = null
                         navHidden = false
                         previous = index; index = i
                         scope.launch { anim.snapTo(0f); anim.animateTo(1f, tween(380, easing = easeOut)) }

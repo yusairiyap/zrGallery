@@ -7,6 +7,22 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.util.Size as AndroidSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,8 +104,21 @@ import com.zr.zr_gallery.ui.common.ThumbImage
 import com.zr.zr_gallery.ui.common.VideoSurface
 import com.zr.zr_gallery.ui.common.app
 import com.zr.zr_gallery.ui.common.rememberLibrary
-import com.zr.zr_gallery.ui.viewer.ZoomState
-import com.zr.zr_gallery.ui.viewer.zoomLayer
+import com.zr.zr_gallery.model.TileCrop
+import com.zr.zr_gallery.model.swapSides
+import com.zr.zr_gallery.model.turnSplit
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.ScreenRotationAlt
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -147,13 +176,17 @@ fun CollageCanvas(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     editing: Boolean = false,
-    zooms: SnapshotStateMap<String, ZoomState>? = null,
+    crops: SnapshotStateMap<String, CropState>? = null,
+    /** Saved crops for a still preview, when [crops] isn't given. */
+    previewCrops: Map<String, TileCrop>? = null,
     unmuted: String? = null,
     controlsFor: String? = null,
     onChange: (CollageNode) -> Unit = {},
     onRemove: (NodePath) -> Unit = {},
     onTap: (leaf: LeafBox?, isVideo: Boolean) -> Unit = { _, _ -> },
     onMuteTap: (String) -> Unit = {},
+    /** A line between tiles was tapped: the split's path and the line's middle, in window pixels. */
+    onLineTap: (NodePath, Offset) -> Unit = { _, _ -> },
 ) {
     val lib = rememberLibrary()
     val d = LocalDensity.current
@@ -166,10 +199,15 @@ fun CollageCanvas(
         val (leaves, lines) = remember(node, w, h, gap) { layoutCollage(node, Rect(0f, 0f, w, h), gap) }
         val radius = style.radius.dp
         var lifted by remember { mutableStateOf<Pair<LeafBox, Offset>?>(null) }
+        var origin by remember { mutableStateOf(Offset.Zero) }
         val current by rememberUpdatedState(node)
         val currentLeaves by rememberUpdatedState(leaves)
         val tap by rememberUpdatedState(onTap)
         val change by rememberUpdatedState(onChange)
+        // While a line is being dragged, tiles follow at once; any other
+        // change (swap, turn, even, rotate, a new layout) glides into place.
+        val resizingUntil = remember { LongArray(1) }
+        val snapPx = with(d) { 24.dp.toPx() }
         fun hit(p: Offset) = currentLeaves.firstOrNull { it.rect.contains(p) }
 
         val gestures = if (!interactive) Modifier else Modifier.pointerInput(Unit) {
@@ -180,7 +218,8 @@ fun CollageCanvas(
                 val timedOut = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                     while (true) {
                         val e = awaitPointerEvent()
-                        if (e.changes.none { it.pressed }) { outcome = "up"; break }
+                        // A tap the line already took (its swap menu) is not a tile tap.
+                        if (e.changes.none { it.pressed }) { outcome = if (e.changes.any { it.isConsumed }) "taken" else "up"; break }
                         if (e.changes.count { it.pressed } > 1) { outcome = "multi"; break }
                         val c = e.changes.firstOrNull { it.id == down.id } ?: break
                         if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) { outcome = "move"; break }
@@ -188,7 +227,7 @@ fun CollageCanvas(
                     true
                 } == null
                 when {
-                    timedOut && leaf != null && zooms != null -> {
+                    timedOut && leaf != null && crops != null -> {
                         // Lifted: follow the finger, drop on another tile to swap.
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         lifted = leaf to down.position
@@ -211,22 +250,22 @@ fun CollageCanvas(
                         val item = leaf?.let { lib.item(it.id) }
                         tap(leaf, item?.isVideo == true)
                     }
-                    leaf != null && zooms != null -> {
-                        // Pinch to zoom inside the tile, drag to look around once zoomed.
-                        val z = zooms.getOrPut(leaf.slot) { ZoomState(5f) }
-                        z.size = leaf.rect.size
+                    leaf != null && crops != null -> {
+                        // The photo at its real proportions: drag to move it
+                        // around inside the tile, pinch to zoom in or out to the
+                        // whole picture.
+                        val c = crops.getOrPut(leaf.slot) { CropState() }
+                        val tile = leaf.rect.size
+                        val cover = CropState.cover(tile, CropState.ratioOf(lib.item(leaf.id)))
                         while (true) {
                             val e = awaitPointerEvent()
                             if (e.changes.none { it.pressed }) break
-                            val pressed = e.changes.count { it.pressed }
-                            if (pressed >= 2 || z.zoomed) {
-                                val zoom = e.calculateZoom()
-                                val pan = e.calculatePan()
-                                val centroid = e.calculateCentroid() - leaf.rect.topLeft
-                                if (zoom != 1f || pan != Offset.Zero) {
-                                    z.transform(centroid, zoom, pan)
-                                    e.changes.forEach { if (it.positionChanged()) it.consume() }
-                                }
+                            val zoom = e.calculateZoom()
+                            val pan = e.calculatePan()
+                            val centroid = e.calculateCentroid().let { if (it == Offset.Unspecified) leaf.rect.center else it } - leaf.rect.center
+                            if (zoom != 1f || pan != Offset.Zero) {
+                                c.transform(tile, cover, centroid, zoom, pan)
+                                e.changes.forEach { if (it.positionChanged()) it.consume() }
                             }
                         }
                     }
@@ -234,29 +273,46 @@ fun CollageCanvas(
             }
         }
 
-        Box(Modifier.fillMaxSize().then(gestures)) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }.then(gestures)) {
             for (leaf in leaves) {
                 key(leaf.slot) {
                     val item = lib.item(leaf.id)
+                    val anim = remember { Animatable(leaf.rect, Rect.VectorConverter) }
+                    LaunchedEffect(leaf.rect) {
+                        val from = anim.targetValue
+                        val t = leaf.rect
+                        val jump = kotlin.math.abs(from.left - t.left) + kotlin.math.abs(from.top - t.top) +
+                            kotlin.math.abs(from.right - t.right) + kotlin.math.abs(from.bottom - t.bottom)
+                        if (jump < snapPx || System.currentTimeMillis() < resizingUntil[0]) anim.snapTo(t)
+                        else anim.animateTo(t, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+                    }
+                    val box = anim.value
+                    val moving = anim.isRunning
                     val isLifted = lifted?.first?.slot == leaf.slot
                     val isTarget = lifted != null && !isLifted && lifted?.second?.let { leaf.rect.contains(it) } == true
                     Box(
                         Modifier
-                            .offset { IntOffset(leaf.rect.left.roundToInt(), leaf.rect.top.roundToInt()) }
-                            .size(with(d) { leaf.rect.width.toDp() }, with(d) { leaf.rect.height.toDp() })
+                            .zIndex(if (moving) 1f else 0f)
+                            .offset { IntOffset(box.left.roundToInt(), box.top.roundToInt()) }
+                            .size(with(d) { box.width.toDp() }, with(d) { box.height.toDp() })
                             .graphicsLayer { alpha = if (isLifted) 0.35f else 1f }
                             .clip(RoundedCornerShape(radius)),
                     ) {
-                        val z = zooms?.get(leaf.slot)
-                        Box(Modifier.fillMaxSize().then(if (z != null) Modifier.zoomLayer(z) else Modifier)) {
-                            when {
-                                item == null -> Box(Modifier.fillMaxSize().background(Color.Gray.copy(alpha = 0.25f)))
-                                item.isVideo && interactive -> CollageVideo(item, muted = unmuted != leaf.slot, showControls = controlsFor == leaf.slot, onMuteTap = { onMuteTap(leaf.slot) })
-                                interactive && !item.isVideo && !item.isGif -> {
-                                    ThumbImage(item, 512, Modifier.fillMaxSize(), ContentScale.Crop)
-                                    FullImage(item, Modifier.fillMaxSize(), maxPx = 1400, contentScale = ContentScale.Crop)
-                                }
-                                else -> ThumbImage(item, if (interactive) 1024 else 384, Modifier.fillMaxSize(), ContentScale.Crop)
+                        val saved = previewCrops?.get(leaf.slot)
+                        val crop = crops?.get(leaf.slot) ?: saved?.let { remember(it) { CropState(it) } }
+                        val ratio = CropState.ratioOf(item)
+                        when {
+                            item == null -> Box(Modifier.fillMaxSize().background(Color.Gray.copy(alpha = 0.25f)))
+                            item.isVideo && interactive -> CollageVideo(
+                                item, box.size, ratio, crop,
+                                muted = unmuted != leaf.slot, showControls = controlsFor == leaf.slot, onMuteTap = { onMuteTap(leaf.slot) },
+                            )
+                            interactive && !item.isVideo && !item.isGif -> CroppedBox(box.size, ratio, crop) {
+                                ThumbImage(item, 512, Modifier.fillMaxSize(), ContentScale.Crop)
+                                FullImage(item, Modifier.fillMaxSize(), maxPx = 2048, contentScale = ContentScale.Crop)
+                            }
+                            else -> CroppedBox(box.size, ratio, crop) {
+                                ThumbImage(item, if (interactive) 1024 else 384, Modifier.fillMaxSize(), ContentScale.Crop)
                             }
                         }
                         if (isTarget) Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.2f)).border(3.dp, accent, RoundedCornerShape(radius)))
@@ -271,12 +327,30 @@ fun CollageCanvas(
                                 Icons.Rounded.OpenWith, null, tint = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).size(18.dp),
                             )
+                            if (crop != null && !crop.crop.isDefault) {
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp).clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                        .clickable { crop.reset() },
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Rounded.CropFree, "Reset zoom", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                            }
                         }
                     }
                 }
             }
             if (interactive) for (line in lines) {
-                key("line", line.path) { DividerHandle(line, editing) { r -> change(current.withRatio(line.path, r)) } }
+                key("line", line.path) {
+                    DividerHandle(line, editing, onTap = {
+                        val horizontal = line.axis == Axis.Horizontal
+                        val cx = if (horizontal) line.area.left + line.firstSize + line.gap / 2 else line.area.center.x
+                        val cy = if (horizontal) line.area.center.y else line.area.top + line.firstSize + line.gap / 2
+                        onLineTap(line.path, origin + Offset(cx, cy))
+                    }) { r ->
+                        resizingUntil[0] = System.currentTimeMillis() + 300
+                        change(current.withRatio(line.path, r))
+                    }
+                }
             }
             lifted?.let { (leaf, at) ->
                 val item = lib.item(leaf.id)
@@ -295,8 +369,162 @@ fun CollageCanvas(
     }
 }
 
+/** The photo at its own proportions, covering the tile, then zoomed and moved by [crop]. */
 @Composable
-private fun DividerHandle(line: LineBox, editing: Boolean, onRatio: (Float) -> Unit) {
+private fun CroppedBox(tile: Size, ratio: Float, crop: CropState?, content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    val cover = CropState.cover(tile, ratio)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.requiredSize(with(d) { cover.width.toDp() }, with(d) { cover.height.toDp() })
+                .graphicsLayer {
+                    if (crop != null) {
+                        val z = crop.zoomIn(tile, cover)
+                        val o = crop.offset(tile, cover)
+                        scaleX = z; scaleY = z
+                        translationX = o.x; translationY = o.y
+                    }
+                },
+        ) { content() }
+    }
+}
+
+/** First photo on one side of a split, for the swap menu. */
+private fun firstLeaf(n: CollageNode): String = when (n) {
+    is CollageNode.Leaf -> n.assetId
+    is CollageNode.Split -> firstLeaf(n.first)
+}
+
+/**
+ * The small frosted menu that opens when a line between tiles is tapped:
+ * both sides with a swap button between them, plus an even split and a
+ * turn. Tapping a side that is one photo replaces that photo. [at] is the
+ * line's middle in the parent's (window) pixels.
+ */
+@Composable
+fun DividerMenu(
+    path: NodePath,
+    root: CollageNode,
+    at: Offset,
+    onDismiss: () -> Unit,
+    onSwap: () -> Unit,
+    onEven: () -> Unit,
+    onTurn: () -> Unit,
+    onReplace: (side: Boolean) -> Unit,
+    panelModifier: Modifier = Modifier,
+) {
+    val split = root.at(path) as? CollageNode.Split ?: return
+    var swaps by remember { mutableStateOf(0) }
+    val spin by animateFloatAsState(swaps * 180f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), label = "spin")
+    val swap = { swaps++; onSwap() }
+    val lib = rememberLibrary()
+    val horizontal = split.axis == Axis.Horizontal
+    val margin = with(LocalDensity.current) { 12.dp.roundToPx() }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
+        androidx.compose.ui.layout.Layout(
+            content = {
+                com.zr.zr_gallery.ui.glass.Glass(
+                    panelModifier.pointerInput(Unit) { detectTapGestures { } },
+                    RoundedCornerShape(26.dp), strong = true,
+                ) {
+                    Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SwitchingThumb(split.first, horizontal, true) { SideThumb(it, lib, if (horizontal) "Left" else "Top") { onReplace(false) } }
+                            Spacer(Modifier.width(12.dp))
+                            Box(
+                                Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = swap),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap sides", tint = Color.White,
+                                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = spin },
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            SwitchingThumb(split.second, horizontal, false) { SideThumb(it, lib, if (horizontal) "Right" else "Bottom") { onReplace(true) } }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MenuChip(if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap", swap)
+                            MenuChip(Icons.Rounded.VerticalSplit, "Even", onEven)
+                            MenuChip(Icons.Rounded.ScreenRotationAlt, "Turn", onTurn)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Tap a photo to replace it", color = com.zr.zr_gallery.ui.theme.Ink.muted, fontSize = 12.sp)
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { ms, c ->
+            val p = ms[0].measure(c.copy(minWidth = 0, minHeight = 0))
+            layout(c.maxWidth, c.maxHeight) {
+                val x = (at.x.roundToInt() - p.width / 2).coerceIn(margin, (c.maxWidth - p.width - margin).coerceAtLeast(margin))
+                val y = (at.y.roundToInt() - p.height / 2).coerceIn(margin * 6, (c.maxHeight - p.height - margin * 6).coerceAtLeast(margin * 6))
+                p.place(x, y)
+            }
+        }
+    }
+}
+
+/** A side of the swap menu that slides across when the two sides trade places. */
+@Composable
+private fun SwitchingThumb(n: CollageNode, horizontal: Boolean, leading: Boolean, content: @Composable (CollageNode) -> Unit) {
+    AnimatedContent(
+        n, contentKey = { firstLeaf(it) + "/" + it.leafCount },
+        transitionSpec = {
+            // The new picture comes in from the other side, the old one leaves towards it.
+            val dir = if (leading) 1 else -1
+            val enter = if (horizontal) slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir } else slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir }
+            val exit = if (horizontal) slideOutHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir } else slideOutVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir }
+            (enter + fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith (exit + fadeOut() + scaleOut(targetScale = 0.85f))
+        },
+        label = "side",
+    ) { content(it) }
+}
+
+@Composable
+private fun SideThumb(n: CollageNode, lib: com.zr.zr_gallery.data.Library, label: String, onReplace: () -> Unit) {
+    val single = n is CollageNode.Leaf
+    val item = lib.item(firstLeaf(n))
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(80.dp).clip(RoundedCornerShape(18.dp)).background(com.zr.zr_gallery.ui.theme.Ink.onGlass.copy(alpha = 0.08f))
+                .border(1.5.dp, com.zr.zr_gallery.ui.theme.Ink.muted.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                .clickable(enabled = single, onClick = onReplace),
+        ) {
+            if (item != null) ThumbImage(item, 192, Modifier.fillMaxSize(), ContentScale.Crop)
+            if (!single) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 1.dp),
+                ) { Text("${n.leafCount}", color = Color.White, fontSize = 11.sp) }
+            } else {
+                Icon(
+                    Icons.Rounded.Autorenew, null, tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(16.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).padding(2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = com.zr.zr_gallery.ui.theme.Ink.muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MenuChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(com.zr.zr_gallery.ui.theme.Ink.accent.copy(alpha = 0.14f)).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = com.zr.zr_gallery.ui.theme.Ink.accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = com.zr.zr_gallery.ui.theme.Ink.onGlass, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun DividerHandle(line: LineBox, editing: Boolean, onTap: () -> Unit, onRatio: (Float) -> Unit) {
     val d = LocalDensity.current
     val touch = with(d) { 28.dp.toPx() }
     val horizontal = line.axis == Axis.Horizontal
@@ -310,6 +538,7 @@ private fun DividerHandle(line: LineBox, editing: Boolean, onRatio: (Float) -> U
     Box(
         Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }
             .size(with(d) { w.toDp() }, with(d) { h.toDp() })
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }
             .pointerInput(horizontal) {
                 detectDragGestures { change, drag ->
                     change.consume()
@@ -331,7 +560,7 @@ private fun DividerHandle(line: LineBox, editing: Boolean, onRatio: (Float) -> U
 
 /** A collage video: plays on a loop, muted unless picked, with a small seek bar when asked. */
 @Composable
-private fun CollageVideo(item: MediaItem, muted: Boolean, showControls: Boolean, onMuteTap: () -> Unit) {
+private fun CollageVideo(item: MediaItem, tile: Size, ratio: Float, crop: CropState?, muted: Boolean, showControls: Boolean, onMuteTap: () -> Unit) {
     val ctx = LocalContext.current
     val player = remember(item.key) {
         ExoPlayer.Builder(ctx).build().apply {
@@ -350,7 +579,7 @@ private fun CollageVideo(item: MediaItem, muted: Boolean, showControls: Boolean,
         while (showControls) { position = player.currentPosition; playing = player.isPlaying; delay(200) }
     }
     Box(Modifier.fillMaxSize()) {
-        VideoSurface(player, Modifier.fillMaxSize(), crop = true, fallback = item)
+        CroppedBox(tile, ratio, crop) { VideoSurface(player, Modifier.fillMaxSize(), crop = true, fallback = item) }
         Box(
             Modifier.align(Alignment.TopStart).padding(6.dp).size(30.dp).clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onMuteTap),
@@ -439,7 +668,7 @@ suspend fun renderCollage(
     widthDp: Float,
     heightDp: Float,
     background: Int,
-    zooms: Map<String, ZoomState>,
+    crops: Map<String, CropState>,
     screenDensity: Float,
 ): ByteArray = withContext(Dispatchers.IO) {
     val scale = 3f
@@ -462,19 +691,17 @@ suspend fun renderCollage(
         canvas.save()
         val clip = Path().apply { addRoundRect(r, style.radius * scale, style.radius * scale, Path.Direction.CW) }
         canvas.clipPath(clip)
-        // Cover the tile, like ContentScale.Crop.
-        val cover = max(r.width() / src.width, r.height() / src.height)
+        // Cover the tile like on screen, then the tile's own zoom and move.
+        // The crop is kept as shares of the picture, so it fits any size.
+        val tile = Size(r.width(), r.height())
+        val cover = CropState.cover(tile, src.width.toFloat() / src.height)
+        val crop = crops[leaf.slot]
+        val z = crop?.zoomIn(tile, cover) ?: 1f
+        val o = crop?.offset(tile, cover) ?: Offset.Zero
+        val k = cover.width * z / src.width
         val m = Matrix()
-        m.postScale(cover, cover)
-        m.postTranslate(r.centerX() - src.width * cover / 2, r.centerY() - src.height * cover / 2)
-        zooms[leaf.slot]?.let { z ->
-            if (z.zoomed && z.size.width > 0f) {
-                // On screen the tile was size z.size (px at screen density).
-                val k = r.width() / z.size.width
-                m.postScale(z.scale, z.scale, r.centerX(), r.centerY())
-                m.postTranslate(z.offset.x * k, z.offset.y * k)
-            }
-        }
+        m.postScale(k, k)
+        m.postTranslate(r.centerX() - src.width * k / 2 + o.x, r.centerY() - src.height * k / 2 + o.y)
         canvas.drawBitmap(src, m, paint)
         canvas.restore()
         src.recycle()

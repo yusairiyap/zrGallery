@@ -37,6 +37,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.BorderOuter
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.HighQuality
@@ -185,6 +196,8 @@ private fun categories(s: AppSettings) = listOf(
         if (s.videoSwipeCloses) "Swipe down to close" else "Swipe for volume"),
     Category("slideshow", "Slideshow", Icons.Rounded.Slideshow, Color(0xFFF2B33D),
         "${s.slideSeconds.roundToInt()} s per photo"),
+    Category("stickers", "Stickers", Icons.Rounded.EmojiEmotions, Color(0xFFFF9F43),
+        "${app.stickers.library.size} stickers · ${app.stickers.placements.size} placed"),
     Category("backup", "Backup and restore", Icons.Rounded.CloudSync, Color(0xFF4C9AFF),
         "Albums, collages and settings"),
     Category("privacy", "Privacy", Icons.Rounded.Fingerprint, Color(0xFFE5577C),
@@ -325,6 +338,7 @@ private fun CategoryItems(id: String) {
         "grid" -> GridItems()
         "videos" -> VideoItems()
         "slideshow" -> SlideshowItems()
+        "stickers" -> StickerItems()
         "backup" -> BackupItems()
         "privacy" -> PrivacyItems()
         else -> AboutItems()
@@ -885,6 +899,66 @@ private fun BackupItems() {
                 overlays.toast(e.message ?: "This file is not a zrGallery backup.")
             } catch (e: Exception) {
                 overlays.toast("Could not restore that file")
+            }
+        }
+    })
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun StickerItems() {
+    val st = app.stickers
+    val overlays = LocalOverlays.current
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    SettingRow(Icons.Rounded.AddPhotoAlternate, "Make a sticker", "Cut the subject out of a photo, refine it, save a transparent PNG",
+        onClick = { com.zr.zr_gallery.ui.sticker.makeSticker(nav, scope) }, trailing = { Chevron() })
+    SettingRow(Icons.Rounded.Edit, "Edit stickers", "Drag, pinch, flip or replace stickers anywhere they are placed", onClick = {
+        com.zr.zr_gallery.ui.sticker.StickerEdit.start()
+        overlays.toast("Sticker edit mode is on. Tap any sticker to change it.")
+    }, trailing = { Chevron() })
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    SettingRow(Icons.Rounded.Share, "Add to WhatsApp", "Send your stickers as one WhatsApp sticker pack (3 to 30)", onClick = {
+        scope.launch { com.zr.zr_gallery.ui.sticker.addStickersToWhatsApp(ctx, overlays) }
+    }, trailing = { Chevron() })
+    SwitchRow(Icons.Rounded.Visibility, "Show stickers", "Turn off to hide them everywhere without removing them", st.show, st::setShow)
+    SwitchRow(Icons.Rounded.Layers, "Stickers over photos", "Off puts album page stickers behind the photos, on the background", st.inFront, st::setInFront)
+    SwitchRow(Icons.Rounded.OpenInFull, "Hang over edges", "Stickers can stick out past an album card or page edge", st.overEdges, st::setOverEdges)
+    SwitchRow(Icons.Rounded.BlurOn, "Soft shadow", "A light shadow under each sticker", st.shadow, st::setShadow)
+    SliderRow(Icons.Rounded.Opacity, "Sticker opacity ${(st.opacity * 100).roundToInt()}%", st.opacity, 0.3f..1f, 0, st::setOpacity)
+
+    Text("Library", color = Ink.onGlass, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp))
+    if (st.library.isEmpty()) {
+        Text("No stickers yet. Make one from any photo.", color = Ink.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+    } else {
+        Text("Tap a sticker to edit, rename or delete it", color = Ink.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            for (sticker in st.library) {
+                androidx.compose.runtime.key(sticker.id) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp)) {
+                        com.zr.zr_gallery.ui.sticker.StickerThumb(sticker.id, Modifier.size(72.dp).clickable {
+                            com.zr.zr_gallery.ui.sticker.stickerActions(sticker.id, overlays, nav, scope)
+                        })
+                        Text(sticker.name, color = Ink.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+
+    Text("Sticker maker", color = Ink.onGlass, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
+    SwitchRow(Icons.Rounded.CenterFocusStrong, "Main subject only", "Start with small separate bits removed", st.keepLargest, st::setKeepLargest)
+    SwitchRow(Icons.Rounded.BorderOuter, "White outline", "New stickers start with a die-cut white border", st.defaultOutline, st::setDefaultOutline)
+    SwitchRow(Icons.Rounded.SaveAlt, "Save a PNG copy", "Also keep each sticker in Pictures/zrGallery/Stickers", st.saveCopy, st::setSaveCopy)
+
+    SettingRow(Icons.Rounded.RestartAlt, "Remove all placed stickers", "Your sticker library stays", onClick = {
+        scope.launch {
+            if (st.placements.isNotEmpty() && overlays.confirm("Remove all placed stickers?", "They come off every album, card and page. The stickers stay in your library.", "Remove")) {
+                st.clearAll()
+                overlays.toast("All placed stickers removed")
             }
         }
     })

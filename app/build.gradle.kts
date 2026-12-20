@@ -120,6 +120,9 @@ dependencies {
 
     // Video playback.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    // Video editor: trims, crops, turns, colours and re-encodes on the phone.
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
 
     // Images: sized thumbnails and full pictures, with a memory cache.
     implementation("io.coil-kt:coil-compose:2.7.0")
@@ -130,6 +133,11 @@ dependencies {
 
     // Drag to reorder in lazy grids.
     implementation("sh.calvin.reorderable:reorderable:2.4.3")
+
+    // Sticker maker: finds the main subject of a photo on the phone (Google
+    // Play services ML Kit, model fetched by Play services, nothing uploaded).
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("com.google.android.gms:play-services-base:18.5.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
