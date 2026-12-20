@@ -74,6 +74,25 @@ object Cutout {
         return a
     }
 
+    /**
+     * [keepLargest] for each photo of a multi-photo sticker on its own:
+     * [regions] are the left and right columns of each photo, so every
+     * photo keeps its own subject.
+     */
+    fun keepLargestIn(a: FloatArray, w: Int, h: Int, regions: List<IntArray>): FloatArray {
+        if (regions.size <= 1) return keepLargest(a, w, h)
+        for (r in regions) {
+            val x0 = r[0].coerceIn(0, w - 1)
+            val x1 = r[1].coerceIn(x0, w - 1)
+            val rw = x1 - x0 + 1
+            val part = FloatArray(rw * h)
+            for (y in 0 until h) System.arraycopy(a, y * w + x0, part, y * rw, rw)
+            keepLargest(part, rw, h)
+            for (y in 0 until h) System.arraycopy(part, y * rw, a, y * w + x0, rw)
+        }
+        return a
+    }
+
     private fun dilate(m: BooleanArray, w: Int, h: Int, r: Int): BooleanArray {
         val tmp = BooleanArray(m.size)
         val out = BooleanArray(m.size)
@@ -315,9 +334,9 @@ object Cutout {
     }
 
     /** The whole chain, from confidence mask and brush strokes to alpha. */
-    fun alpha(conf: FloatArray, paint: ByteArray?, w: Int, h: Int, p: CutoutParams): FloatArray {
+    fun alpha(conf: FloatArray, paint: ByteArray?, w: Int, h: Int, p: CutoutParams, regions: List<IntArray> = emptyList()): FloatArray {
         var a = baseAlpha(conf, p.threshold)
-        if (p.keepLargest) keepLargest(a, w, h)
+        if (p.keepLargest) keepLargestIn(a, w, h, regions)
         if (p.grow != 0) a = spread(a, w, h, abs(p.grow), p.grow > 0)
         if (paint != null) applyPaint(a, paint)
         if (p.feather > 0) a = blur(a, w, h, p.feather)

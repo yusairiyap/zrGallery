@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zr.zr_gallery.model.Cutout
 import com.zr.zr_gallery.model.CutoutParams
+import com.zr.zr_gallery.data.StickerProject
 import com.zr.zr_gallery.ui.common.AppBackdrop
 import com.zr.zr_gallery.ui.common.app
 import com.zr.zr_gallery.ui.glass.Glass
@@ -181,7 +182,7 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
     val cache = remember { arrayOfNulls<Any>(3) } // [0] key, [1] stage-one alpha, [2] which buffer is next
 
     fun params(wk: Work) = CutoutParams(
-        threshold = if (ai) threshold else 0.5f,
+        threshold = threshold,
         keepLargest = keepLargest,
         grow = (grow * wk.k).roundToInt(),
         feather = (feather * wk.k).roundToInt(),
@@ -193,63 +194,118 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
         },
     )
 
-    // Open the photo, then find the subject.
-    LaunchedEffect(route.item.key) {
-        val loaded = withContext(Dispatchers.IO) {
-            try {
-                val raw = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, route.item.uri)) { dec, info, _ ->
-                    val s = info.size
-                    val m = max(s.width, s.height)
-                    if (m > WORK_PX) {
-                        val f = WORK_PX.toFloat() / m
-                        dec.setTargetSize((s.width * f).roundToInt().coerceAtLeast(1), (s.height * f).roundToInt().coerceAtLeast(1))
-                    }
-                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    // Regions of each photo inside a multi-photo picture, for "main subject only".
+    var regions by remember { mutableStateOf<List<IntArray>>(emptyList()) }
+
+    // Open the photos (or the saved sticker), then find the subjects.
+    LaunchedEffect(route) {
+        val editId = route.editId
+        if (editId != null) {
+            val project = if (store.hasProject(editId)) StickerProject.load(store.projectDir(editId)) else null
+            val loaded: Work?
+            if (project != null) {
+                val src = project.source
+                val px = IntArray(src.width * src.height)
+                src.getPixels(px, 0, src.width, 0, 0, src.width, src.height)
+                loaded = Work(src, px, src.width, src.height)
+                conf = FloatArray(px.size) { (project.confidence[it].toInt() and 0xFF) / 255f }
+                paint = project.paint
+                ai = project.ai
+                regions = project.regions
+                threshold = project.params.threshold
+                keepLargest = project.params.keepLargest
+                project.sliders["grow"]?.let { grow = it }
+                project.sliders["feather"]?.let { feather = it }
+                project.sliders["outline"]?.let { outlineUnits = it }
+                project.sliders["outlineChoice"]?.let { outlineChoice = it.roundToInt().coerceIn(0, outlineChoices.lastIndex) }
+            } else {
+                // Made before stickers could be edited: start from the sticker
+                // itself, its see-through parts as the cut-out.
+                loaded = withContext(Dispatchers.IO) {
+                    try {
+                        val b = android.graphics.BitmapFactory.decodeFile(store.file(editId).path, android.graphics.BitmapFactory.Options().apply {
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }) ?: return@withContext null
+                        val px = IntArray(b.width * b.height)
+                        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                        Work(b, px, b.width, b.height)
+                    } catch (_: Exception) { null }
                 }
-                val bmp = if (raw.config == Bitmap.Config.ARGB_8888) raw else raw.copy(Bitmap.Config.ARGB_8888, false)
-                val px = IntArray(bmp.width * bmp.height)
-                bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                Work(bmp, px, bmp.width, bmp.height)
-            } catch (_: Exception) {
-                null
+                if (loaded != null) {
+                    conf = FloatArray(loaded.pixels.size) { ((loaded.pixels[it] ushr 24) and 0xFF) / 255f }
+                    paint = ByteArray(loaded.w * loaded.h)
+                    keepLargest = false
+                    feather = 0f
+                    outlineChoice = 0
+                    regions = listOf(intArrayOf(0, loaded.w - 1))
+                }
+            }
+            if (loaded == null) { failed = true; status = "This sticker can't be opened"; return@LaunchedEffect }
+            original = padded(loaded)
+            work = loaded
+            return@LaunchedEffect
+        }
+
+        // New sticker from one or more photos.
+        val pictures = withContext(Dispatchers.IO) {
+            route.items.mapNotNull { item ->
+                try {
+                    val raw = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, item.uri)) { dec, info, _ ->
+                        val s = info.size
+                        val m = max(s.width, s.height)
+                        if (m > WORK_PX) {
+                            val f = WORK_PX.toFloat() / m
+                            dec.setTargetSize((s.width * f).roundToInt().coerceAtLeast(1), (s.height * f).roundToInt().coerceAtLeast(1))
+                        }
+                        dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                    if (raw.config == Bitmap.Config.ARGB_8888) raw else raw.copy(Bitmap.Config.ARGB_8888, false)
+                } catch (_: Exception) {
+                    null
+                }
             }
         }
-        if (loaded == null) { failed = true; status = "This photo can't be opened"; return@LaunchedEffect }
+        if (pictures.isEmpty()) { failed = true; status = "This photo can't be opened"; return@LaunchedEffect }
+        // Each photo's subject on its own, then all of them side by side.
+        val masks = ArrayList<FloatArray>()
+        var allAi = true
+        for ((i, b) in pictures.withIndex()) {
+            status = if (pictures.size > 1) "Finding the subjects (${i + 1} of ${pictures.size})…" else "Finding the subject…"
+            val m = Segmenter.foreground(ctx, b) { s -> status = if (pictures.size > 1) "$s (${i + 1} of ${pictures.size})" else s }
+            if (m == null) {
+                allAi = false
+                val px = IntArray(b.width * b.height)
+                b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                masks += Cutout.colorKey(px, b.width, b.height, 0.5f)
+            } else {
+                masks += m
+            }
+        }
+        ai = allAi
+        if (!allAi) overlays.toast("Auto cut-out isn't available on this phone, so plain backgrounds are removed instead")
+        val (loaded, mask, parts) = withContext(Dispatchers.Default) { combine(pictures, masks) }
         paint = ByteArray(loaded.w * loaded.h)
-        original = withContext(Dispatchers.Default) {
-            val padded = Bitmap.createBitmap(loaded.pw, loaded.ph, Bitmap.Config.ARGB_8888)
-            android.graphics.Canvas(padded).drawBitmap(loaded.bitmap, Cutout.PAD.toFloat(), Cutout.PAD.toFloat(), null)
-            padded.asImageBitmap()
-        }
+        regions = parts
+        original = padded(loaded)
         work = loaded
-        status = "Finding the subject…"
-        val mask = Segmenter.foreground(ctx, loaded.bitmap) { status = it }
-        if (mask == null) {
-            ai = false
-            overlays.toast("Auto cut-out isn't available on this phone, so plain backgrounds are removed instead")
-            conf = FloatArray(0)
-        } else {
-            conf = mask
-        }
+        conf = mask
     }
 
     // Redraw the sticker whenever a slider or the brush changes. Older runs
     // are dropped as soon as a newer one starts.
-    LaunchedEffect(work, conf, threshold, keepLargest, grow, feather, outlineUnits, outlineChoice, version, ai, accent) {
+    LaunchedEffect(work, conf, threshold, keepLargest, grow, feather, outlineUnits, outlineChoice, version, accent, regions) {
         val wk = work ?: return@LaunchedEffect
         val c = conf ?: return@LaunchedEffect
         val p = params(wk)
         val strokes = paint.copyOf()
-        val useAi = ai
-        val tolerance = threshold
+        val parts = regions
         val bmp = withContext(Dispatchers.Default) {
             mutex.withLock {
-                val key = listOf(useAi, if (useAi) p.threshold else tolerance, p.keepLargest, p.grow)
+                val key = listOf(p.threshold, p.keepLargest, p.grow, parts.size)
                 val s1 = (cache[1] as? FloatArray)?.takeIf { cache[0] == key } ?: run {
-                    val source = if (useAi) c else Cutout.colorKey(wk.pixels, wk.w, wk.h, 1f - tolerance)
-                    var a = Cutout.baseAlpha(source, p.threshold)
+                    var a = Cutout.baseAlpha(c, p.threshold)
                     ensureActive()
-                    if (p.keepLargest) Cutout.keepLargest(a, wk.w, wk.h)
+                    if (p.keepLargest) Cutout.keepLargestIn(a, wk.w, wk.h, parts)
                     ensureActive()
                     if (p.grow != 0) a = Cutout.spread(a, wk.w, wk.h, kotlin.math.abs(p.grow), p.grow > 0)
                     cache[0] = key; cache[1] = a
@@ -275,20 +331,19 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
 
     fun save() {
         val wk = work ?: return
-        if (saving || conf == null) return
+        val c = conf ?: return
+        if (saving) return
+        val editId = route.editId
         scope.launch {
-            val name = overlays.askName("Name your sticker", "Sticker ${store.library.size + 1}") ?: return@launch
+            val name = if (editId != null) null else overlays.askName("Name your sticker", "Sticker ${store.library.size + 1}") ?: return@launch
             saving = true
             try {
                 val p = params(wk)
                 val strokes = paint.copyOf()
-                val c = conf!!
-                val useAi = ai
-                val tolerance = threshold
+                val parts = regions
                 val result = withContext(Dispatchers.Default) {
                     mutex.withLock {
-                        val source = if (useAi) c else Cutout.colorKey(wk.pixels, wk.w, wk.h, 1f - tolerance)
-                        val a = Cutout.alpha(source, strokes, wk.w, wk.h, p)
+                        val a = Cutout.alpha(c, strokes, wk.w, wk.h, p, parts)
                         val out = IntArray(wk.pw * wk.ph)
                         Cutout.compose(wk.pixels, wk.w, wk.h, a, p, out)
                         val b = Cutout.bounds(out, wk.pw, wk.ph, 6) ?: return@withLock null
@@ -306,16 +361,40 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                     return@launch
                 }
                 val (bytes, cw, ch) = result
-                val sticker = store.add(bytes, name, cw, ch)
+                val id = if (editId != null) {
+                    store.replace(editId, bytes, cw, ch)
+                    editId
+                } else {
+                    store.add(bytes, name ?: "Sticker", cw, ch).id
+                }
+                // Keep what's needed to edit it again later.
+                try {
+                    StickerProject.save(
+                        store.projectDir(id),
+                        StickerProject(
+                            wk.bitmap,
+                            ByteArray(c.size) { (c[it] * 255f).roundToInt().coerceIn(0, 255).toByte() },
+                            strokes, ai, p,
+                            mapOf("grow" to grow, "feather" to feather, "outline" to outlineUnits, "outlineChoice" to outlineChoice.toFloat()),
+                            parts,
+                        ),
+                    )
+                } catch (_: Exception) {}
                 var copied = false
-                if (store.saveCopy) {
+                if (editId == null && store.saveCopy) {
                     copied = try {
                         app.files.saveImage(bytes, "zrGallery_sticker_${System.currentTimeMillis()}.png", "image/png", "Pictures/zrGallery/Stickers") != null
                     } catch (_: Exception) { false }
                 }
-                overlays.toast(if (copied) "Sticker saved. A PNG copy is in Pictures/zrGallery/Stickers" else "Sticker saved")
+                overlays.toast(
+                    when {
+                        editId != null -> "Sticker updated everywhere it's placed"
+                        copied -> "Sticker saved. A PNG copy is in Pictures/zrGallery/Stickers"
+                        else -> "Sticker saved"
+                    },
+                )
                 nav.pop()
-                route.onSaved?.invoke(sticker.id)
+                route.onSaved?.invoke(id)
             } catch (_: Exception) {
                 overlays.toast("Could not save the sticker")
             } finally {
@@ -418,6 +497,20 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                     2 -> Box(Modifier.fillMaxSize().background(Color(0xFFF4F4F7)))
                     else -> Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.35f)))
                 }
+                // While brushing, the whole photo shows faintly underneath, so
+                // you can see what is left to bring back or erase.
+                val ghost = original
+                if (tool == "brush" && !comparing && ghost != null && shown != null) {
+                    Image(
+                        ghost, null,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = zoom; scaleY = zoom
+                            translationX = pan.x; translationY = pan.y
+                            alpha = 0.32f
+                        },
+                        contentScale = ContentScale.Fit,
+                    )
+                }
                 val picture = if (comparing) original else shown ?: original
                 if (picture != null) {
                     Image(
@@ -440,19 +533,20 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                         }
                     }
                 }
-                if (shown == null || saving) {
-                    Glass(Modifier.padding(24.dp).widthIn(max = 320.dp), RoundedCornerShape(22.dp), strong = true) {
-                        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (!failed) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(if (saving) "Saving…" else status, color = Ink.onGlass, textAlign = TextAlign.Start)
-                        }
-                    }
-                }
             }
         }
 
         androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) {
+            // What is happening, on frosted glass over the picture.
+            if (shown == null || saving) {
+                Glass(Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 340.dp), RoundedCornerShape(22.dp), strong = true) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!failed) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (saving) "Saving…" else status, color = Ink.onGlass, textAlign = TextAlign.Start)
+                    }
+                }
+            }
             // Top bar.
             Row(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 12.dp, end = 12.dp, top = 10.dp),
@@ -460,7 +554,7 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
             ) {
                 GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { nav.pop() })
                 Spacer(Modifier.width(10.dp))
-                Text("Make a sticker", color = Ink.onGlass, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                Text(if (route.editId != null) "Edit sticker" else "Make a sticker", color = Ink.onGlass, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.weight(1f))
                 GlassIconButton(Icons.Rounded.Contrast, "Change the preview background", { backdrop = (backdrop + 1) % 4 })
                 Spacer(Modifier.width(8.dp))
                 // Hold to see the photo as it was.
@@ -501,7 +595,7 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                                 when (t) {
                                     "cut" -> {
-                                        Labeled(if (ai) "Cut strength" else "Background tolerance", if (ai) "${(threshold * 100).roundToInt()}%" else "${((1 - threshold) * 100).roundToInt()}%") {
+                                        Labeled("Cut strength", "${(threshold * 100).roundToInt()}%") {
                                             Slider(threshold, { threshold = it }, valueRange = 0.1f..0.9f)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -509,7 +603,7 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                                             Spacer(Modifier.width(10.dp))
                                             Column(Modifier.weight(1f)) {
                                                 Text("Main subject only", color = Ink.onGlass, fontSize = 14.sp)
-                                                Text("Drops small separate bits", color = Ink.muted, fontSize = 12.sp)
+                                                Text(if (regions.size > 1) "Keeps the main subject of each photo" else "Drops small separate bits", color = Ink.muted, fontSize = 12.sp)
                                             }
                                             Switch(keepLargest, { keepLargest = it })
                                         }
@@ -629,4 +723,57 @@ private fun ToolTab(icon: ImageVector, label: String, on: Boolean, onClick: () -
         Icon(icon, null, tint = if (on) Ink.accent else Ink.onGlass, modifier = Modifier.size(22.dp))
         Text(label, color = if (on) Ink.accent else Ink.onGlass, fontSize = 11.5.sp)
     }
+}
+
+/** The picture on a canvas [Cutout.PAD] bigger on each side, lined up with the sticker preview. */
+private suspend fun padded(w: Work): ImageBitmap = withContext(Dispatchers.Default) {
+    val out = Bitmap.createBitmap(w.pw, w.ph, Bitmap.Config.ARGB_8888)
+    android.graphics.Canvas(out).drawBitmap(w.bitmap, Cutout.PAD.toFloat(), Cutout.PAD.toFloat(), null)
+    out.asImageBitmap()
+}
+
+/**
+ * Puts several photos side by side at the same height, with a gap, and
+ * their cut-out masks the same way. One photo comes back as it is.
+ */
+private fun combine(pictures: List<Bitmap>, masks: List<FloatArray>): Triple<Work, FloatArray, List<IntArray>> {
+    if (pictures.size == 1) {
+        val b = pictures[0]
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return Triple(Work(b, px, b.width, b.height), masks[0], listOf(intArrayOf(0, b.width - 1)))
+    }
+    var height = minOf(1000, pictures.maxOf { it.height })
+    fun widthAt(b: Bitmap, h: Int) = max(1, (b.width * h.toFloat() / b.height).roundToInt())
+    var gap = (height * 0.06f).roundToInt()
+    var total = pictures.sumOf { widthAt(it, height) } + gap * (pictures.size - 1)
+    if (total > 2400) {
+        val k = 2400f / total
+        height = max(1, (height * k).roundToInt())
+        gap = (height * 0.06f).roundToInt()
+        total = pictures.sumOf { widthAt(it, height) } + gap * (pictures.size - 1)
+    }
+    val out = Bitmap.createBitmap(total, height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(out)
+    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    val conf = FloatArray(total * height)
+    val parts = ArrayList<IntArray>()
+    var x = 0
+    for ((i, b) in pictures.withIndex()) {
+        val w = widthAt(b, height)
+        canvas.drawBitmap(b, null, android.graphics.Rect(x, 0, x + w, height), paint)
+        val m = masks[i]
+        for (yy in 0 until height) {
+            val sy = (yy * b.height / height).coerceIn(0, b.height - 1)
+            for (xx in 0 until w) {
+                val sx = (xx * b.width / w).coerceIn(0, b.width - 1)
+                conf[yy * total + x + xx] = m[sy * b.width + sx]
+            }
+        }
+        parts += intArrayOf(x, x + w - 1)
+        x += w + gap
+    }
+    val px = IntArray(total * height)
+    out.getPixels(px, 0, total, 0, 0, total, height)
+    return Triple(Work(out, px, total, height), conf, parts)
 }

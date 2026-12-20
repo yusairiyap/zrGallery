@@ -31,6 +31,21 @@ class StickerTest {
     }
 
     @Test
+    fun keepLargestInKeepsOneSubjectPerPhoto() {
+        val w = 40; val h = 20
+        // Two photos side by side, each with a big subject and a small bit.
+        val a = square(w, h, 2, 2, 10, 15)
+        square(w, h, 15, 2, 16, 3, a)
+        square(w, h, 22, 4, 35, 16, a)
+        square(w, h, 37, 1, 38, 2, a)
+        Cutout.keepLargestIn(a, w, h, listOf(intArrayOf(0, 19), intArrayOf(20, 39)))
+        assertEquals(1f, a[5 * w + 5], 0f)
+        assertEquals(1f, a[10 * w + 30], 0f)
+        assertEquals(0f, a[2 * w + 15], 0f)
+        assertEquals(0f, a[1 * w + 37], 0f)
+    }
+
+    @Test
     fun blurKeepsAPlainMaskPlain() {
         val a = FloatArray(30 * 30) { 1f }
         val b = Cutout.blur(a, 30, 30, 3)

@@ -2,34 +2,36 @@ package com.zr.zr_gallery.ui.sticker
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -44,17 +46,21 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.FlipToFront
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -66,6 +72,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -80,32 +88,37 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.toSize
 import com.zr.zr_gallery.data.AlbumSource
+import com.zr.zr_gallery.data.MediaItem
 import com.zr.zr_gallery.data.StickerBitmaps
 import com.zr.zr_gallery.data.StickerPlacement
 import com.zr.zr_gallery.data.defaultStickerSize
+import com.zr.zr_gallery.data.stickerGroupOf
+import com.zr.zr_gallery.ui.common.FitLabel
 import com.zr.zr_gallery.ui.common.app
+import com.zr.zr_gallery.ui.glass.Danger
 import com.zr.zr_gallery.ui.glass.Glass
+import com.zr.zr_gallery.ui.glass.LocalHaze
+import com.zr.zr_gallery.ui.glass.LocalOverlays
+import com.zr.zr_gallery.ui.glass.MenuEntry
 import com.zr.zr_gallery.ui.glass.Overlays
+import com.zr.zr_gallery.ui.glass.ScreenHaze
+import com.zr.zr_gallery.ui.glass.SheetAction
 import com.zr.zr_gallery.ui.glass.SheetPanel
 import com.zr.zr_gallery.ui.glass.SheetRow
 import com.zr.zr_gallery.ui.glass.SheetTitle
-import com.zr.zr_gallery.ui.glass.LocalOverlays
 import com.zr.zr_gallery.ui.nav.LocalNav
 import com.zr.zr_gallery.ui.nav.Nav
 import com.zr.zr_gallery.ui.nav.Route
@@ -125,6 +138,10 @@ object StickerEdit {
     var selected by mutableStateOf<String?>(null)
     var target by mutableStateOf<String?>(null); private set
     var targetName by mutableStateOf<String?>(null); private set
+    /** Where the selected sticker is on screen, for its floating panel. */
+    var anchor by mutableStateOf(Rect.Zero)
+    /** A finger is moving a sticker: the panel steps aside. */
+    var dragging by mutableStateOf(false)
 
     fun start(surface: String? = target, name: String? = targetName) {
         editing = true
@@ -139,6 +156,39 @@ object StickerEdit {
     fun stop() {
         editing = false
         selected = null
+        dragging = false
+    }
+}
+
+/**
+ * Where stickers can be dropped while editing: each page (album page,
+ * Albums tab) and the photos or cards on it, by their place on screen.
+ * Filled only in edit mode.
+ */
+object StickerAnchors {
+    val pages = HashMap<String, Rect>()
+    val targets = HashMap<String, HashMap<String, Rect>>()
+
+    /** The photo or card under [center] on [group]'s page, else the page itself. */
+    fun drop(group: String, center: Offset): Pair<String, Rect>? {
+        val hit = targets[group]?.entries?.filter { it.value.contains(center) }?.minByOrNull { it.value.width * it.value.height }
+        if (hit != null) return hit.key to hit.value
+        return pages[group]?.let { group to it }
+    }
+}
+
+/**
+ * Marks a photo or card as a place stickers can be dropped on, while edit
+ * mode is on. [surface] is its own sticker surface, [group] its page.
+ */
+@Composable
+fun rememberStickerTarget(surface: String, group: String): Modifier {
+    if (!StickerEdit.editing) return Modifier
+    DisposableEffect(surface, group) {
+        onDispose { StickerAnchors.targets[group]?.remove(surface) }
+    }
+    return Modifier.onGloballyPositioned {
+        StickerAnchors.targets.getOrPut(group) { HashMap() }[surface] = Rect(it.positionInWindow(), it.size.toSize())
     }
 }
 
@@ -157,24 +207,33 @@ fun StickerLayer(surface: String, modifier: Modifier = Modifier, name: String? =
     val editing = StickerEdit.editing
     if (!store.show && !editing) return
     val placed = store.placements.filter { it.surface == surface }.sortedBy { it.z }
-    if (placed.isEmpty()) return
-    BoxWithConstraints(modifier) {
+    val isPage = stickerGroupOf(surface) == surface
+    // An empty page still has to say where it is, so stickers can be dropped on it.
+    if (placed.isEmpty() && !(editing && isPage)) return
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    if (isPage) DisposableEffect(surface) { onDispose { StickerAnchors.pages.remove(surface) } }
+    BoxWithConstraints(
+        modifier.onGloballyPositioned {
+            origin = it.positionInWindow()
+            if (isPage && editing) StickerAnchors.pages[surface] = Rect(origin, it.size.toSize())
+        },
+    ) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         if (w <= 0f || h <= 0f) return@BoxWithConstraints
         for (p in placed) {
-            androidx.compose.runtime.key(p.id) { PlacedSticker(p, w, h, editing, name) }
+            androidx.compose.runtime.key(p.id) { PlacedSticker(p, w, h, editing, name) { origin } }
         }
     }
 }
 
 @Composable
-private fun PlacedSticker(p: StickerPlacement, w: Float, h: Float, editing: Boolean, surfaceName: String?) {
+private fun PlacedSticker(p: StickerPlacement, w: Float, h: Float, editing: Boolean, surfaceName: String?, origin: () -> Offset) {
     val store = app.stickers
     val sticker = store.sticker(p.stickerId) ?: return
     val d = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val bmp by produceState(StickerBitmaps.cached(p.stickerId), p.stickerId) {
+    val bmp by produceState(StickerBitmaps.cached(p.stickerId), p.stickerId, store.version) {
         value = StickerBitmaps.load(store, p.stickerId)
     }
     // While a finger is on it the sticker follows a draft; it is saved on release.
@@ -184,15 +243,12 @@ private fun PlacedSticker(p: StickerPlacement, w: Float, h: Float, editing: Bool
     val selected = editing && StickerEdit.selected == p.id
     val sw = (live.size * w).coerceAtLeast(8f)
     val sh = sw * sticker.aspect
-    var bounds by remember { mutableStateOf(Rect.Zero) }
-
-    fun clampPos(v: Float) = if (store.overEdges) v.coerceIn(-0.4f, 1.4f) else v.coerceIn(0f, 1f)
 
     Box(
         Modifier
             .offset { IntOffset((live.x * w - sw / 2).roundToInt(), (live.y * h - sh / 2).roundToInt()) }
             .size(with(d) { sw.toDp() }, with(d) { sh.toDp() })
-            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .then(if (selected) Modifier.onGloballyPositioned { StickerEdit.anchor = it.boundsInWindow() } else Modifier)
             .then(
                 if (!editing) Modifier else Modifier.pointerInput(p.id) {
                     awaitEachGesture {
@@ -200,9 +256,10 @@ private fun PlacedSticker(p: StickerPlacement, w: Float, h: Float, editing: Bool
                         down.consume()
                         if (StickerEdit.selected != current.id) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         StickerEdit.selected = current.id
-                        StickerEdit.setTarget(current.surface, surfaceName)
+                        StickerEdit.setTarget(stickerGroupOf(current.surface) ?: current.surface, surfaceName)
                         var work = current
                         var moved = false
+                        fun range(v: Float) = v.coerceIn(-6f, 7f)
                         while (true) {
                             val e = awaitPointerEvent()
                             val pressed = e.changes.filter { it.pressed }
@@ -214,21 +271,45 @@ private fun PlacedSticker(p: StickerPlacement, w: Float, h: Float, editing: Bool
                                 work = work.copy(
                                     size = (work.size * zoom).coerceIn(StickerPlacement.MIN_SIZE, StickerPlacement.MAX_SIZE),
                                     rotation = work.rotation + rot,
-                                    x = clampPos(work.x + pan.x / w),
-                                    y = clampPos(work.y + pan.y / h),
+                                    x = range(work.x + pan.x / w),
+                                    y = range(work.y + pan.y / h),
                                 )
                                 moved = true
                             } else {
                                 val delta = pressed.first().positionChange()
                                 if (delta != Offset.Zero) {
-                                    work = work.copy(x = clampPos(work.x + delta.x / w), y = clampPos(work.y + delta.y / h))
+                                    work = work.copy(x = range(work.x + delta.x / w), y = range(work.y + delta.y / h))
                                     moved = true
                                 }
                             }
                             e.changes.forEach { it.consume() }
+                            if (moved) StickerEdit.dragging = true
                             draft = work
                         }
-                        if (moved) store.update(work.copy(rotation = snapAngle(work.rotation)))
+                        StickerEdit.dragging = false
+                        if (moved) {
+                            var result = work.copy(rotation = snapAngle(work.rotation))
+                            // Dropped on a photo or card of this page, it sticks to that;
+                            // dropped elsewhere on the page, it stays put on the page.
+                            val group = stickerGroupOf(result.surface)
+                            val center = origin() + Offset(result.x * w, result.y * h)
+                            val drop = group?.let { StickerAnchors.drop(it, center) }
+                            if (drop != null && drop.first != result.surface && drop.second.width > 0f && drop.second.height > 0f) {
+                                val (surface, r) = drop
+                                val top = store.placements.filter { it.surface == surface }.maxOfOrNull { it.z } ?: 0
+                                result = result.copy(
+                                    surface = surface,
+                                    x = (center.x - r.left) / r.width,
+                                    y = (center.y - r.top) / r.height,
+                                    size = (result.size * w / r.width).coerceIn(StickerPlacement.MIN_SIZE, StickerPlacement.MAX_SIZE),
+                                    z = top + 1,
+                                )
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else if (!store.overEdges) {
+                                result = result.copy(x = result.x.coerceIn(0f, 1f), y = result.y.coerceIn(0f, 1f))
+                            }
+                            store.update(result)
+                        }
                         draft = null
                     }
                 },
@@ -251,24 +332,16 @@ private fun PlacedSticker(p: StickerPlacement, w: Float, h: Float, editing: Bool
             }
             Image(image, sticker.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
-        if (selected) {
-            val accent = Ink.accent
+        if (editing) {
+            val color = if (selected) Ink.accent else Color.White.copy(alpha = 0.55f)
             Canvas(Modifier.fillMaxSize()) {
                 drawRoundRect(
-                    accent, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
-                )
-            }
-        } else if (editing) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawRoundRect(
-                    Color.White.copy(alpha = 0.55f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f))),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+                    color, style = Stroke((if (selected) 2 else 1).dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
+                    cornerRadius = CornerRadius(8.dp.toPx()),
                 )
             }
         }
     }
-    if (selected && draft == null) StickerPanel(p, bounds, surfaceName)
 }
 
 /** Turns that land within 4 degrees of a quarter turn snap onto it. */
@@ -278,96 +351,124 @@ private fun snapAngle(deg: Float): Float {
     return if (kotlin.math.abs(n - q) < 4f) q % 360f else n
 }
 
-/** The quick floating panel over a selected sticker. */
+/**
+ * The sticker edit bar and the selected sticker's floating panel, drawn
+ * over every screen with the same frosted glass as menus and sheets.
+ */
 @Composable
-private fun StickerPanel(p: StickerPlacement, anchor: Rect, surfaceName: String?) {
+fun StickerOverlay() {
+    val nav = LocalNav.current
+    val haze = ScreenHaze.states[nav.top.key]
+    CompositionLocalProvider(LocalHaze provides haze) {
+        Box(Modifier.fillMaxSize()) {
+            StickerEditBar(Modifier.align(Alignment.TopCenter))
+            val store = app.stickers
+            val p = StickerEdit.selected?.let { id -> store.placements.firstOrNull { it.id == id } }
+            if (StickerEdit.editing && p != null && !StickerEdit.dragging && StickerEdit.anchor != Rect.Zero) {
+                StickerPanel(p, StickerEdit.anchor)
+            }
+        }
+    }
+}
+
+/**
+ * The quick floating panel over a selected sticker: the everyday actions in
+ * one row of big buttons, the rest behind More, which grows the panel
+ * upward like the photo selection bar.
+ */
+@Composable
+private fun StickerPanel(p: StickerPlacement, anchor: Rect) {
     val store = app.stickers
     val overlays = LocalOverlays.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val d = LocalDensity.current
+    var more by remember { mutableStateOf(false) }
     val gap = with(d) { 12.dp.roundToPx() }
-    val top = with(d) { 56.dp.roundToPx() }
-    val provider = remember(anchor) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                val cx = anchor.center.x.roundToInt()
-                val x = (cx - popupContentSize.width / 2).coerceIn(8, (windowSize.width - popupContentSize.width - 8).coerceAtLeast(8))
-                val above = anchor.top.roundToInt() - popupContentSize.height - gap
-                val below = anchor.bottom.roundToInt() + gap
-                val y = when {
-                    above >= top -> above
-                    below + popupContentSize.height <= windowSize.height - 8 -> below
-                    else -> (windowSize.height - popupContentSize.height - 24).coerceAtLeast(top)
-                }
-                return IntOffset(x, y)
-            }
-        }
-    }
-    Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
-        // A popup is its own window, so it can't blur the screen behind it; it uses the tinted glass.
-        androidx.compose.runtime.CompositionLocalProvider(com.zr.zr_gallery.ui.glass.LocalHaze provides null) {
-        Glass(Modifier.widthIn(max = 420.dp).padding(horizontal = 4.dp), RoundedCornerShape(22.dp), strong = true) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                // Scrolls sideways on narrow phones.
-                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    PanelButton(Icons.Rounded.SwapHoriz, "Replace") {
-                        scope.launch {
-                            val pick = chooseSticker(overlays, "Replace with") ?: return@launch
-                            if (pick == NEW_STICKER) makeSticker(nav, scope) { id -> store.update(p.copy(stickerId = id)) }
-                            else store.update(p.copy(stickerId = pick))
+    val minTop = with(d) { 64.dp.roundToPx() }
+    Layout(
+        content = {
+            Glass(Modifier.widthIn(max = 380.dp), RoundedCornerShape(28.dp), strong = true) {
+                Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    AnimatedVisibility(
+                        more,
+                        enter = expandVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Bottom) +
+                            fadeIn(tween(220, delayMillis = 60)),
+                        exit = shrinkVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), shrinkTowards = Alignment.Bottom) +
+                            fadeOut(tween(140)),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row {
+                                PanelButton(Icons.Rounded.FlipToFront, "Front") { store.toFront(p.id) }
+                                PanelButton(Icons.Rounded.FlipToBack, "Back") { store.toBack(p.id) }
+                                PanelButton(Icons.Rounded.RestartAlt, "Reset") { store.update(p.reset(defaultStickerSize(p.surface))) }
+                                PanelButton(Icons.Rounded.Check, "Done") { StickerEdit.selected = null }
+                            }
+                            PanelSlider("Size", p.size, StickerPlacement.MIN_SIZE..1.6f, p.id) { store.update(p.copy(size = it)) }
+                            PanelSlider("Turn", ((p.rotation % 360f) + 360f) % 360f, 0f..360f, p.id) { store.update(p.copy(rotation = snapAngle(it))) }
+                            Text(
+                                if (p.surface.startsWith("tile:")) "Stuck to a photo · drag it off to move it" else "Drop it on a photo to stick it there",
+                                color = Ink.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                            )
+                            Spacer(Modifier.height(4.dp))
                         }
                     }
-                    PanelButton(Icons.Rounded.Flip, "Flip") { store.update(p.copy(flip = !p.flip)) }
-                    PanelButton(Icons.Rounded.Remove, "Smaller") { store.update(p.copy(size = (p.size / 1.15f).coerceAtLeast(StickerPlacement.MIN_SIZE))) }
-                    PanelButton(Icons.Rounded.Add, "Bigger") { store.update(p.copy(size = (p.size * 1.15f).coerceAtMost(StickerPlacement.MAX_SIZE))) }
-                    PanelButton(Icons.Rounded.FlipToFront, "Front") { store.toFront(p.id) }
-                    PanelButton(Icons.Rounded.FlipToBack, "Back") { store.toBack(p.id) }
-                    PanelButton(Icons.Rounded.RestartAlt, "Reset") { store.update(p.reset(defaultStickerSize(p.surface))) }
-                    PanelButton(Icons.Rounded.Delete, "Delete", danger = true) {
-                        store.remove(p.id)
-                        StickerEdit.selected = null
+                    Row {
+                        PanelButton(Icons.Rounded.SwapHoriz, "Replace") {
+                            scope.launch {
+                                val pick = chooseSticker(overlays, nav, scope, "Replace with") ?: return@launch
+                                if (pick == NEW_STICKER) makeSticker(nav, scope) { id -> store.update(p.copy(stickerId = id)) }
+                                else store.update(p.copy(stickerId = pick))
+                            }
+                        }
+                        PanelButton(Icons.Rounded.Flip, "Flip") { store.update(p.copy(flip = !p.flip)) }
+                        PanelButton(Icons.Rounded.Edit, "Edit") { editSticker(nav, p.stickerId) }
+                        PanelButton(Icons.Rounded.Delete, "Delete", danger = true) {
+                            store.remove(p.id)
+                            StickerEdit.selected = null
+                        }
+                        val turn by animateFloatAsState(if (more) 180f else 0f, tween(260), label = "more")
+                        PanelButton(Icons.Rounded.KeyboardArrowUp, if (more) "Less" else "More", iconModifier = Modifier.rotate(turn)) { more = !more }
                     }
-                    PanelButton(Icons.Rounded.Check, "Close") { StickerEdit.selected = null }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-                    Text("Size", color = Ink.muted, fontSize = 12.sp)
-                    Spacer(Modifier.width(8.dp))
-                    var size by remember(p.id, p.size) { mutableStateOf(p.size) }
-                    Slider(
-                        size, { size = it }, Modifier.weight(1f).height(30.dp),
-                        valueRange = StickerPlacement.MIN_SIZE..1.6f,
-                        onValueChangeFinished = { store.update(p.copy(size = size)) },
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    var turn by remember(p.id, p.rotation) { mutableStateOf(((p.rotation % 360f) + 360f) % 360f) }
-                    Text("Turn", color = Ink.muted, fontSize = 12.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Slider(
-                        turn, { turn = it }, Modifier.weight(1f).height(30.dp),
-                        valueRange = 0f..360f,
-                        onValueChangeFinished = { store.update(p.copy(rotation = snapAngle(turn))) },
-                    )
-                }
-                Text(
-                    "Drag to move, pinch to resize and turn" + (surfaceName?.let { " · $it" } ?: ""),
-                    color = Ink.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 2.dp),
-                )
             }
-        }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { measurables, c ->
+        val pl = measurables[0].measure(c.copy(minWidth = 0, minHeight = 0))
+        layout(c.maxWidth, c.maxHeight) {
+            val x = (anchor.center.x.roundToInt() - pl.width / 2).coerceIn(8, (c.maxWidth - pl.width - 8).coerceAtLeast(8))
+            val above = anchor.top.roundToInt() - pl.height - gap
+            val below = anchor.bottom.roundToInt() + gap
+            val y = when {
+                above >= minTop -> above
+                below + pl.height <= c.maxHeight - 8 -> below
+                else -> (c.maxHeight - pl.height - 24).coerceAtLeast(minTop)
+            }
+            pl.place(x, y)
         }
     }
 }
 
 @Composable
-private fun PanelButton(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+private fun PanelButton(icon: ImageVector, label: String, danger: Boolean = false, iconModifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
+        Modifier.width(68.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, label, tint = if (danger) com.zr.zr_gallery.ui.glass.Danger else Ink.accent, modifier = Modifier.size(21.dp))
-        Text(label, color = Ink.onGlass, fontSize = 9.5.sp, maxLines = 1)
+        Icon(icon, label, tint = if (danger) Danger else Ink.accent, modifier = Modifier.size(24.dp).then(iconModifier))
+        Spacer(Modifier.height(2.dp))
+        FitLabel(label, if (danger) Danger else Ink.onGlass)
+    }
+}
+
+@Composable
+private fun PanelSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, key: String, onDone: (Float) -> Unit) {
+    var v by remember(key, value) { mutableStateOf(value) }
+    Row(Modifier.width(320.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Ink.muted, fontSize = 12.5.sp, modifier = Modifier.width(40.dp))
+        Slider(v, { v = it }, Modifier.weight(1f).height(36.dp), valueRange = range, onValueChangeFinished = { onDone(v) })
     }
 }
 
@@ -394,26 +495,41 @@ fun Checkerboard(modifier: Modifier = Modifier, cell: Float = 10f, dark: Boolean
 
 /** One sticker from the library on a small checkerboard tile. */
 @Composable
-fun StickerThumb(id: String, modifier: Modifier = Modifier) {
+fun StickerThumb(id: String, modifier: Modifier = Modifier, checker: Boolean = true) {
     val store = app.stickers
-    val bmp by produceState<ImageBitmap?>(StickerBitmaps.cached(id), id) { value = StickerBitmaps.load(store, id) }
+    val bmp by produceState<ImageBitmap?>(StickerBitmaps.cached(id), id, store.version) { value = StickerBitmaps.load(store, id) }
     Box(modifier.clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-        Checkerboard(Modifier.fillMaxSize(), cell = 6f, dark = com.zr.zr_gallery.ui.theme.LocalDark.current)
+        if (checker) Checkerboard(Modifier.fillMaxSize(), cell = 6f, dark = com.zr.zr_gallery.ui.theme.LocalDark.current)
         bmp?.let { Image(it, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit) }
     }
 }
 
+/** Edit, rename or delete one sticker from the library. */
+fun stickerActions(id: String, overlays: Overlays, nav: Nav, scope: CoroutineScope) {
+    val store = app.stickers
+    val s = store.sticker(id) ?: return
+    val uses = store.placements.count { it.stickerId == id }
+    overlays.actions(s.name, listOf(
+        SheetAction(Icons.Rounded.Edit, "Edit sticker", "Change the cut-out, brush, edge or outline") { editSticker(nav, id) },
+        SheetAction(Icons.Rounded.Tune, "Rename") {
+            scope.launch { overlays.askName("Rename sticker", s.name)?.let { store.rename(id, it) } }
+        },
+        SheetAction(Icons.Rounded.Delete, "Delete sticker", if (uses > 0) "Also takes it off $uses place${if (uses == 1) "" else "s"}" else null, danger = true) {
+            scope.launch { if (overlays.confirm("Delete \"${s.name}\"?")) store.delete(id) }
+        },
+    ))
+}
+
 /**
  * The sticker library as a sheet. Returns a sticker id, [NEW_STICKER] to make
- * one, or null. Hold a sticker to delete it.
+ * one, or null. Hold a sticker to edit, rename or delete it.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-suspend fun chooseSticker(overlays: Overlays, title: String = "Add a sticker"): String? = overlays.sheet { done ->
+suspend fun chooseSticker(overlays: Overlays, nav: Nav, scope: CoroutineScope, title: String = "Add a sticker"): String? = overlays.sheet { done ->
     val store = app.stickers
-    val scope = rememberCoroutineScope()
     SheetPanel {
-        SheetTitle(title, if (store.library.isEmpty()) "Make your first sticker from any photo" else "Hold a sticker to delete it")
-        SheetRow(Icons.Rounded.AddPhotoAlternate, "Make a new sticker", "Cuts the subject out of a photo") { done(NEW_STICKER) }
+        SheetTitle(title, if (store.library.isEmpty()) "Make your first sticker from any photo" else "Hold a sticker to edit or delete it")
+        SheetRow(Icons.Rounded.AddPhotoAlternate, "Make a new sticker", "Cuts the subject out of one or more photos") { done(NEW_STICKER) }
         if (store.library.isNotEmpty()) {
             FlowRow(
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -425,13 +541,7 @@ suspend fun chooseSticker(overlays: Overlays, title: String = "Add a sticker"): 
                             s.id,
                             Modifier.size(76.dp).combinedClickable(
                                 onClick = { done(s.id) },
-                                onLongClick = {
-                                    scope.launch {
-                                        val uses = store.placements.count { it.stickerId == s.id }
-                                        val msg = if (uses > 0) "It is also taken off the $uses place${if (uses == 1) "" else "s"} it is stuck on." else null
-                                        if (overlays.confirm("Delete \"${s.name}\"?", msg)) store.delete(s.id)
-                                    }
-                                },
+                                onLongClick = { stickerActions(s.id, overlays, nav, scope) },
                             ),
                         )
                     }
@@ -442,27 +552,82 @@ suspend fun chooseSticker(overlays: Overlays, title: String = "Add a sticker"): 
     }
 }
 
-/** Opens the photo picker, then the sticker maker. [onSaved] gets the new sticker's id. */
+/** At most this many photos go into one sticker. */
+const val MAX_STICKER_PHOTOS = 4
+
+/** Opens the sticker maker on [items] (photos only), as a new sticker. False when none are photos. */
+fun openStickerMaker(nav: Nav, items: List<MediaItem>, onSaved: ((String) -> Unit)? = null): Boolean {
+    val photos = items.filter { !it.isVideo }.take(MAX_STICKER_PHOTOS)
+    if (photos.isEmpty()) return false
+    nav.push(Route.StickerMaker(photos, onSaved = onSaved))
+    return true
+}
+
+/** Opens the photo picker (one or more photos), then the sticker maker. [onSaved] gets the new sticker's id. */
 fun makeSticker(nav: Nav, scope: CoroutineScope, onSaved: ((String) -> Unit)? = null) {
-    nav.push(Route.Picker("Pick a photo for your sticker", listOf(AlbumSource.photos(), AlbumSource.recent(), AlbumSource.favorites())) { picked ->
-        val item = picked.firstOrNull { !it.isVideo } ?: return@Picker
+    nav.push(Route.Picker("Pick photos for your sticker", listOf(AlbumSource.photos(), AlbumSource.recent(), AlbumSource.favorites()), multiple = true) { picked ->
         // The picker closes itself right after this; open the maker once it has.
-        scope.launch { nav.push(Route.StickerMaker(item, onSaved)) }
+        scope.launch { openStickerMaker(nav, picked, onSaved) }
     })
+}
+
+/** Opens a saved sticker in the maker again. */
+fun editSticker(nav: Nav, id: String) {
+    nav.push(Route.StickerMaker(emptyList(), editId = id))
 }
 
 /** Picks or makes a sticker and sticks it on [surface], then turns edit mode on with it selected. */
 fun addSticker(surface: String, name: String?, scope: CoroutineScope, overlays: Overlays, nav: Nav) {
     scope.launch {
-        val pick = chooseSticker(overlays) ?: return@launch
+        val pick = chooseSticker(overlays, nav, scope) ?: return@launch
         val place: (String) -> Unit = { id ->
             val p = app.stickers.place(id, surface)
-            StickerEdit.start(surface, name)
+            StickerEdit.start(stickerGroupOf(surface) ?: surface, name)
             StickerEdit.selected = p.id
             if (!app.stickers.show) app.stickers.setShow(true)
         }
         if (pick == NEW_STICKER) makeSticker(nav, scope, place) else place(pick)
     }
+}
+
+/**
+ * The sticker actions for a page, as menu entries for a "Stickers…"
+ * submenu: add, edit, reset, remove. They cover the page and every photo
+ * on it.
+ */
+fun stickerMenu(surface: String, name: String, scope: CoroutineScope, overlays: Overlays, nav: Nav): List<MenuEntry> {
+    val store = app.stickers
+    val album = surface.startsWith("album:")
+    val n = if (album) store.countInGroup(surface) else store.count(surface)
+    return buildList {
+        add(MenuEntry.Header(if (n == 0) "No stickers here yet" else "$n sticker${if (n == 1) "" else "s"} here"))
+        add(MenuEntry.Item(Icons.Rounded.Add, "Add sticker", "From your stickers, or make a new one") { addSticker(surface, name, scope, overlays, nav) })
+        add(MenuEntry.Item(Icons.Rounded.Edit, "Edit stickers", "Move, resize, flip or replace", enabled = n > 0) { StickerEdit.start(surface, name) })
+        add(MenuEntry.Item(Icons.Rounded.RestartAlt, "Reset stickers", "Back to the middle at the starting size", enabled = n > 0) {
+            if (album) store.resetGroup(surface) else store.resetSurface(surface)
+        })
+        add(MenuEntry.Item(Icons.Rounded.Delete, "Remove stickers here", "They stay in your sticker library", danger = true, enabled = n > 0) {
+            scope.launch {
+                if (overlays.confirm("Remove the stickers here?", "They stay in your sticker library.", "Remove")) {
+                    if (album) store.clearGroup(surface) else store.clearSurface(surface)
+                }
+            }
+        })
+    }
+}
+
+/** The same actions for one album card, as a sheet (card actions are sheets). */
+fun stickerSheet(surface: String, name: String, scope: CoroutineScope, overlays: Overlays, nav: Nav) {
+    val store = app.stickers
+    val n = store.count(surface)
+    overlays.actions("Stickers on $name", buildList {
+        add(SheetAction(Icons.Rounded.Add, "Add sticker", "From your stickers, or make a new one") { addSticker(surface, name, scope, overlays, nav) })
+        if (n > 0) {
+            add(SheetAction(Icons.Rounded.Edit, "Edit stickers", "Move, resize, flip or replace") { StickerEdit.start(surface, name) })
+            add(SheetAction(Icons.Rounded.RestartAlt, "Reset stickers", "Back to the middle at the starting size") { store.resetSurface(surface) })
+            add(SheetAction(Icons.Rounded.Delete, "Remove stickers here", "They stay in your sticker library", danger = true) { store.clearSurface(surface) })
+        }
+    })
 }
 
 /**
@@ -497,28 +662,61 @@ fun StickerEditBar(modifier: Modifier = Modifier) {
                             else overlays.toast("Open an album's menu, or hold an album card, to choose where")
                         }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) { Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Add, null, tint = Ink.accent, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add", color = Ink.accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                } }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Add, null, tint = Ink.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add", color = Ink.accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
                 Spacer(Modifier.width(6.dp))
                 Box(
                     Modifier.clip(CircleShape).background(Ink.accent)
                         .clickable { StickerEdit.stop() }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) { Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Done", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                } }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Done", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
             }
         }
     }
 }
 
-/** Menu label and action for a surface's stickers, used by album menus. */
+/** Sends the library to WhatsApp as one sticker pack, after a confirm. */
+suspend fun addStickersToWhatsApp(context: android.content.Context, overlays: Overlays) {
+    val store = app.stickers
+    val wa = com.zr.zr_gallery.data.WhatsAppStickers
+    val pkg = wa.installedPackage(context)
+    if (pkg == null) { overlays.toast("WhatsApp isn't installed on this phone"); return }
+    val n = store.library.size
+    if (n < wa.MIN) {
+        overlays.inform("Make a few more stickers", "WhatsApp needs at least ${wa.MIN} stickers in a pack. You have $n.")
+        return
+    }
+    val sent = minOf(n, wa.MAX)
+    val ok = overlays.confirm(
+        "Add to WhatsApp?",
+        "Sends your $sent newest stickers as the \"${wa.PACK_NAME}\" pack. WhatsApp asks you to confirm, and sending again updates the pack.",
+        "Continue", danger = false,
+    )
+    if (!ok) return
+    val count = try { wa.prepare(context, store, store.library.map { it.id }) } catch (_: Exception) { 0 }
+    if (count < wa.MIN) { overlays.toast("Could not prepare the stickers"); return }
+    val result = com.zr.zr_gallery.data.ActivityBridge.startForResult(wa.addIntent(context, pkg))
+    val error = result?.data?.getStringExtra("validation_error")
+    when {
+        result == null -> overlays.toast("WhatsApp couldn't be opened")
+        error != null -> overlays.inform("WhatsApp didn't take the pack", error)
+    }
+}
+
+/** Subtitle for a "Stickers…" menu item: how many are there, or what stickers are. */
 fun stickerMenuSubtitle(surface: String): String {
-    val n = app.stickers.count(surface)
-    return if (n == 0) "Cut-out stickers you can place anywhere" else "$n here · drag, resize, flip"
+    val store = app.stickers
+    val n = if (surface.startsWith("album:")) store.countInGroup(surface) else store.count(surface)
+    return if (n == 0) "Cut-out stickers you can place anywhere" else "$n here · add, edit, reset"
 }

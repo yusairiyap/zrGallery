@@ -115,7 +115,7 @@ class MainActivity : FragmentActivity() {
                                     androidx.activity.compose.BackHandler(enabled = com.zr.zr_gallery.ui.sticker.StickerEdit.editing) {
                                         com.zr.zr_gallery.ui.sticker.StickerEdit.stop()
                                     }
-                                    com.zr.zr_gallery.ui.sticker.StickerEditBar(Modifier.align(Alignment.TopCenter))
+                                    com.zr.zr_gallery.ui.sticker.StickerOverlay()
                                     overlays.Host()
                                 }
                                 ThemeSwitchOverlay()
@@ -155,6 +155,7 @@ private fun Screen(route: Route) {
         is Route.Picker -> PickerScreen(route)
         is Route.SettingsPage -> SettingsPageScreen(route.category)
         is Route.StickerMaker -> com.zr.zr_gallery.ui.sticker.StickerMakerScreen(route)
+        Route.Stickers -> com.zr.zr_gallery.ui.sticker.StickerLibraryScreen()
     }
 }
 

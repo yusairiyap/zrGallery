@@ -101,6 +101,8 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -167,8 +169,8 @@ fun CollageCanvas(
     onRemove: (NodePath) -> Unit = {},
     onTap: (leaf: LeafBox?, isVideo: Boolean) -> Unit = { _, _ -> },
     onMuteTap: (String) -> Unit = {},
-    /** Replace the photo in the tile at this path. */
-    onReplace: (NodePath) -> Unit = {},
+    /** A line between tiles was tapped: the split's path and the line's middle, in window pixels. */
+    onLineTap: (NodePath, Offset) -> Unit = { _, _ -> },
 ) {
     val lib = rememberLibrary()
     val d = LocalDensity.current
@@ -181,8 +183,7 @@ fun CollageCanvas(
         val (leaves, lines) = remember(node, w, h, gap) { layoutCollage(node, Rect(0f, 0f, w, h), gap) }
         val radius = style.radius.dp
         var lifted by remember { mutableStateOf<Pair<LeafBox, Offset>?>(null) }
-        // The split whose line was tapped: its small swap menu is open.
-        var menuFor by remember { mutableStateOf<NodePath?>(null) }
+        var origin by remember { mutableStateOf(Offset.Zero) }
         val current by rememberUpdatedState(node)
         val currentLeaves by rememberUpdatedState(leaves)
         val tap by rememberUpdatedState(onTap)
@@ -252,7 +253,7 @@ fun CollageCanvas(
             }
         }
 
-        Box(Modifier.fillMaxSize().then(gestures)) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }.then(gestures)) {
             for (leaf in leaves) {
                 key(leaf.slot) {
                     val item = lib.item(leaf.id)
@@ -308,19 +309,13 @@ fun CollageCanvas(
             }
             if (interactive) for (line in lines) {
                 key("line", line.path) {
-                    DividerHandle(line, editing, onTap = { menuFor = line.path }) { r -> change(current.withRatio(line.path, r)) }
+                    DividerHandle(line, editing, onTap = {
+                        val horizontal = line.axis == Axis.Horizontal
+                        val cx = if (horizontal) line.area.left + line.firstSize + line.gap / 2 else line.area.center.x
+                        val cy = if (horizontal) line.area.center.y else line.area.top + line.firstSize + line.gap / 2
+                        onLineTap(line.path, origin + Offset(cx, cy))
+                    }) { r -> change(current.withRatio(line.path, r)) }
                 }
-            }
-            val openLine = menuFor?.let { p -> lines.firstOrNull { it.path == p } }
-            if (interactive && openLine != null) {
-                DividerMenu(
-                    openLine, node, lib,
-                    onDismiss = { menuFor = null },
-                    onSwap = { change(current.swapSides(openLine.path)); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                    onEven = { change(current.withRatio(openLine.path, 0.5f)) },
-                    onTurn = { change(current.turnSplit(openLine.path)); menuFor = null },
-                    onReplace = { side -> menuFor = null; onReplace(openLine.path + side) },
-                )
             }
             lifted?.let { (leaf, at) ->
                 val item = lib.item(leaf.id)
@@ -366,66 +361,64 @@ private fun firstLeaf(n: CollageNode): String = when (n) {
 }
 
 /**
- * The small menu that opens when a line between tiles is tapped: both sides
- * with a swap button between them, plus an even split and a turn. Tapping a
- * side that is one photo replaces that photo.
+ * The small frosted menu that opens when a line between tiles is tapped:
+ * both sides with a swap button between them, plus an even split and a
+ * turn. Tapping a side that is one photo replaces that photo. [at] is the
+ * line's middle in the parent's (window) pixels.
  */
 @Composable
-private fun DividerMenu(
-    line: LineBox,
+fun DividerMenu(
+    path: NodePath,
     root: CollageNode,
-    lib: com.zr.zr_gallery.data.Library,
+    at: Offset,
     onDismiss: () -> Unit,
     onSwap: () -> Unit,
     onEven: () -> Unit,
     onTurn: () -> Unit,
     onReplace: (side: Boolean) -> Unit,
 ) {
-    val split = root.at(line.path) as? CollageNode.Split ?: return
-    val horizontal = line.axis == Axis.Horizontal
-    val cx = if (horizontal) line.area.left + line.firstSize + line.gap / 2 else line.area.center.x
-    val cy = if (horizontal) line.area.center.y else line.area.top + line.firstSize + line.gap / 2
-    val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
-    Box(
-        Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } },
-    ) {
-        Box(
-            Modifier.layout { m, c ->
-                val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
-                layout(c.maxWidth, c.maxHeight) {
-                    val x = (cx.roundToInt() - p.width / 2).coerceIn(margin, (c.maxWidth - p.width - margin).coerceAtLeast(margin))
-                    val y = (cy.roundToInt() - p.height / 2).coerceIn(margin, (c.maxHeight - p.height - margin).coerceAtLeast(margin))
-                    p.place(x, y)
-                }
-            }
-                .shadow(16.dp, RoundedCornerShape(24.dp))
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xEB1B1924))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                .pointerInput(Unit) { detectTapGestures { } }
-                .padding(12.dp),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SideThumb(split.first, lib, if (horizontal) "Left" else "Top") { onReplace(false) }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onSwap),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap sides", tint = Color.White, modifier = Modifier.size(26.dp))
+    val split = root.at(path) as? CollageNode.Split ?: return
+    val lib = rememberLibrary()
+    val horizontal = split.axis == Axis.Horizontal
+    val margin = with(LocalDensity.current) { 12.dp.roundToPx() }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
+        androidx.compose.ui.layout.Layout(
+            content = {
+                com.zr.zr_gallery.ui.glass.Glass(
+                    Modifier.pointerInput(Unit) { detectTapGestures { } },
+                    RoundedCornerShape(26.dp), strong = true,
+                ) {
+                    Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SideThumb(split.first, lib, if (horizontal) "Left" else "Top") { onReplace(false) }
+                            Spacer(Modifier.width(12.dp))
+                            Box(
+                                Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onSwap),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap sides", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            SideThumb(split.second, lib, if (horizontal) "Right" else "Bottom") { onReplace(true) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MenuChip(if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap", onSwap)
+                            MenuChip(Icons.Rounded.VerticalSplit, "Even", onEven)
+                            MenuChip(Icons.Rounded.ScreenRotationAlt, "Turn", onTurn)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Tap a photo to replace it", color = com.zr.zr_gallery.ui.theme.Ink.muted, fontSize = 12.sp)
                     }
-                    Spacer(Modifier.width(10.dp))
-                    SideThumb(split.second, lib, if (horizontal) "Right" else "Bottom") { onReplace(true) }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MenuChip(Icons.Rounded.SwapHoriz, "Swap", onSwap)
-                    MenuChip(Icons.Rounded.VerticalSplit, "Even", onEven)
-                    MenuChip(Icons.Rounded.ScreenRotationAlt, "Turn", onTurn)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text("Tap a photo to replace it", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { ms, c ->
+            val p = ms[0].measure(c.copy(minWidth = 0, minHeight = 0))
+            layout(c.maxWidth, c.maxHeight) {
+                val x = (at.x.roundToInt() - p.width / 2).coerceIn(margin, (c.maxWidth - p.width - margin).coerceAtLeast(margin))
+                val y = (at.y.roundToInt() - p.height / 2).coerceIn(margin * 6, (c.maxHeight - p.height - margin * 6).coerceAtLeast(margin * 6))
+                p.place(x, y)
             }
         }
     }
@@ -437,8 +430,8 @@ private fun SideThumb(n: CollageNode, lib: com.zr.zr_gallery.data.Library, label
     val item = lib.item(firstLeaf(n))
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(72.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            Modifier.size(80.dp).clip(RoundedCornerShape(18.dp)).background(com.zr.zr_gallery.ui.theme.Ink.onGlass.copy(alpha = 0.08f))
+                .border(1.5.dp, com.zr.zr_gallery.ui.theme.Ink.muted.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                 .clickable(enabled = single, onClick = onReplace),
         ) {
             if (item != null) ThumbImage(item, 192, Modifier.fillMaxSize(), ContentScale.Crop)
@@ -455,20 +448,20 @@ private fun SideThumb(n: CollageNode, lib: com.zr.zr_gallery.data.Library, label
             }
         }
         Spacer(Modifier.height(3.dp))
-        Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+        Text(label, color = com.zr.zr_gallery.ui.theme.Ink.muted, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun MenuChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+        Modifier.clip(CircleShape).background(com.zr.zr_gallery.ui.theme.Ink.accent.copy(alpha = 0.14f)).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(label, color = Color.White, fontSize = 12.5.sp)
+        Icon(icon, null, tint = com.zr.zr_gallery.ui.theme.Ink.accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = com.zr.zr_gallery.ui.theme.Ink.onGlass, fontSize = 13.sp)
     }
 }
 

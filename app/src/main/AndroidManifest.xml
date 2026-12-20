@@ -17,6 +17,12 @@
     <!-- "Use as" home or lock screen wallpaper. Granted at install, no prompt. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <!-- Lets the app see whether WhatsApp is installed, to add sticker packs to it. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
+
     <application
         android:name=".ZrApp"
         android:allowBackup="true"
@@ -31,6 +37,13 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="subject_segment" />
+        <!-- Sticker packs for WhatsApp. Only WhatsApp holds the read permission. -->
+        <provider
+            android:name=".data.WhatsAppStickerProvider"
+            android:authorities="${applicationId}.stickercontentprovider"
+            android:enabled="true"
+            android:exported="true"
+            android:readPermission="com.whatsapp.sticker.READ" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode|layoutDirection|fontScale|locale"

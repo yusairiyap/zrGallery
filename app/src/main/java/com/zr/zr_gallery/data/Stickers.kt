@@ -94,12 +94,21 @@ data class StickerPlacement(
 /** Starting size for a new sticker: smaller on a full page, bigger on a card. */
 fun defaultStickerSize(surface: String) = if (surface.startsWith("card:")) 0.5f else StickerPlacement.DEFAULT_SIZE
 
-/** A short name for a surface, for "Adding to …" and settings. */
-fun surfaceKind(surface: String): String = when {
-    surface.startsWith("card:") -> "card"
-    surface.startsWith("album:") -> "page"
-    else -> "page"
+/**
+ * The page a surface belongs to. A sticker dragged on that page can be
+ * dropped onto any photo or card of it ("tile:<album>|<photo>",
+ * "card:<album>"), or onto the page itself, where it stays put.
+ */
+fun stickerGroupOf(surface: String): String? = when {
+    surface.startsWith("album:") -> surface
+    surface.startsWith("tile:") -> "album:" + surface.removePrefix("tile:").substringBefore('|')
+    surface == "tab:albums" || surface.startsWith("card:") -> "tab:albums"
+    else -> null
 }
+
+/** The surface of one photo's thumbnail on one album page. */
+fun tileSurface(albumId: String, assetKey: String) = "tile:$albumId|$assetKey"
+
 
 /**
  * The sticker library and every placed sticker, plus the sticker settings.
@@ -189,6 +198,23 @@ class StickerStore(private val context: Context) {
         s
     }
 
+    /** Saves a new picture for an existing sticker, after it was edited. */
+    suspend fun replace(id: String, png: ByteArray, width: Int, height: Int) = withContext(Dispatchers.IO) {
+        file(id).writeBytes(png)
+        withContext(Dispatchers.Main) {
+            StickerBitmaps.forget(id)
+            library = library.map { if (it.id == id) it.copy(width = width, height = height) else it }
+            saveLibrary()
+            version++
+        }
+    }
+
+    /** Goes up whenever a sticker's picture changes, so screens reload it. */
+    var version by mutableStateOf(0); private set
+
+    fun projectDir(id: String) = File(dir, "$id.project").apply { mkdirs() }
+    fun hasProject(id: String) = File(dir, "$id.project/meta.json").exists()
+
     fun rename(id: String, name: String) {
         library = library.map { if (it.id == id) it.copy(name = name) else it }
         saveLibrary()
@@ -201,12 +227,28 @@ class StickerStore(private val context: Context) {
         saveLibrary(); savePlacements()
         StickerBitmaps.forget(id)
         try { file(id).delete() } catch (_: Exception) {}
+        try { File(dir, "$id.project").deleteRecursively() } catch (_: Exception) {}
     }
 
     // ---- Placements ----
 
     fun on(surface: String) = placements.filter { it.surface == surface }.sortedBy { it.z }
     fun count(surface: String) = placements.count { it.surface == surface }
+    /** Stickers on a page and on every photo or card of it. */
+    fun countInGroup(group: String) = placements.count { stickerGroupOf(it.surface) == group }
+
+    /** Every sticker of a page, its photos and cards included, back to the page middle. */
+    fun resetGroup(group: String) {
+        placements = placements.map { p ->
+            if (stickerGroupOf(p.surface) == group) p.reset(defaultStickerSize(group)).copy(surface = group) else p
+        }
+        savePlacements()
+    }
+
+    fun clearGroup(group: String) {
+        placements = placements.filterNot { stickerGroupOf(it.surface) == group }
+        savePlacements()
+    }
 
     fun place(stickerId: String, surface: String): StickerPlacement {
         val top = placements.filter { it.surface == surface }.maxOfOrNull { it.z } ?: 0

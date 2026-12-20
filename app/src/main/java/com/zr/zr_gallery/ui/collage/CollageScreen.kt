@@ -112,6 +112,10 @@ import com.zr.zr_gallery.ui.nav.Route
 import com.zr.zr_gallery.ui.theme.Ink
 import com.zr.zr_gallery.ui.theme.LocalDark
 import com.zr.zr_gallery.model.replace
+import com.zr.zr_gallery.model.swapSides
+import com.zr.zr_gallery.model.turnSplit
+import com.zr.zr_gallery.model.withRatio
+import com.zr.zr_gallery.model.at
 import com.zr.zr_gallery.ui.viewer.findActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -151,6 +155,8 @@ fun CollageScreen(route: Route.Collage) {
     fun savedCrops(): Map<String, com.zr.zr_gallery.model.TileCrop> =
         zooms.mapValues { it.value.crop }.filterValues { !it.isDefault }
     var bars by remember { mutableStateOf(true) }
+    // The line whose swap menu is open, with where it is on screen.
+    var lineMenu by remember { mutableStateOf<Pair<com.zr.zr_gallery.model.NodePath, androidx.compose.ui.geometry.Offset>?>(null) }
     var poke by remember { mutableIntStateOf(0) }
     val accent = MaterialTheme.colorScheme.primaryContainer
     val dark = LocalDark.current
@@ -187,6 +193,15 @@ fun CollageScreen(route: Route.Collage) {
             var r = root
             for (a in picked) r = r.add(a.key, rootAxis())
             root = r
+        })
+    }
+
+    fun replacePhoto(path: com.zr.zr_gallery.model.NodePath) {
+        nav.push(Route.Picker("Replace photo", listOf(AlbumSource.recent(), AlbumSource.photos(), AlbumSource.videos(), AlbumSource.favorites())) { picked ->
+            val new = picked.firstOrNull() ?: return@Picker
+            val cur = root ?: return@Picker
+            unmuted = null; controls = null
+            root = cur.replace(path, CollageNode.Leaf(new.key))
         })
     }
 
@@ -361,14 +376,7 @@ fun CollageScreen(route: Route.Collage) {
                             }
                         },
                         onMuteTap = { slot -> unmuted = if (unmuted == slot) null else slot },
-                        onReplace = { path ->
-                            nav.push(Route.Picker("Replace photo", listOf(AlbumSource.recent(), AlbumSource.photos(), AlbumSource.videos(), AlbumSource.favorites())) { picked ->
-                                val new = picked.firstOrNull() ?: return@Picker
-                                val cur = root ?: return@Picker
-                                unmuted = null; controls = null
-                                root = cur.replace(path, CollageNode.Leaf(new.key))
-                            })
-                        },
+                        onLineTap = { path, at -> lineMenu = path to at },
                     )
                 }
             }
@@ -419,6 +427,24 @@ fun CollageScreen(route: Route.Collage) {
                     { Tool(if (editing) Icons.Rounded.Check else Icons.Rounded.Edit, if (editing) "Done" else "Edit", active = editing) { editing = !editing } },
                 ), Modifier.padding(6.dp))
             }
+        }
+        // The frosted swap menu for a tapped line, over the collage.
+        val menu = lineMenu
+        val cur = root
+        if (menu != null && cur != null) {
+            androidx.activity.compose.BackHandler { lineMenu = null }
+            DividerMenu(
+                menu.first, cur, menu.second,
+                onDismiss = { lineMenu = null },
+                onSwap = { root = cur.swapSides(menu.first) },
+                onEven = { root = cur.withRatio(menu.first, 0.5f) },
+                onTurn = { root = cur.turnSplit(menu.first); lineMenu = null },
+                onReplace = { side ->
+                    lineMenu = null
+                    val leafPath = menu.first + side
+                    if (cur.at(leafPath) is CollageNode.Leaf) replacePhoto(leafPath)
+                },
+            )
         }
         }
     }

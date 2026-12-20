@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Layers
@@ -916,6 +917,10 @@ private fun StickerItems() {
         com.zr.zr_gallery.ui.sticker.StickerEdit.start()
         overlays.toast("Sticker edit mode is on. Tap any sticker to change it.")
     }, trailing = { Chevron() })
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    SettingRow(Icons.Rounded.Share, "Add to WhatsApp", "Send your stickers as one WhatsApp sticker pack (3 to 30)", onClick = {
+        scope.launch { com.zr.zr_gallery.ui.sticker.addStickersToWhatsApp(ctx, overlays) }
+    }, trailing = { Chevron() })
     SwitchRow(Icons.Rounded.Visibility, "Show stickers", "Turn off to hide them everywhere without removing them", st.show, st::setShow)
     SwitchRow(Icons.Rounded.Layers, "Stickers over photos", "Off puts album page stickers behind the photos, on the background", st.inFront, st::setInFront)
     SwitchRow(Icons.Rounded.OpenInFull, "Hang over edges", "Stickers can stick out past an album card or page edge", st.overEdges, st::setOverEdges)
@@ -926,7 +931,7 @@ private fun StickerItems() {
     if (st.library.isEmpty()) {
         Text("No stickers yet. Make one from any photo.", color = Ink.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
     } else {
-        Text("Tap a sticker to rename or delete it", color = Ink.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
+        Text("Tap a sticker to edit, rename or delete it", color = Ink.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
         androidx.compose.foundation.layout.FlowRow(
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -935,16 +940,7 @@ private fun StickerItems() {
                 androidx.compose.runtime.key(sticker.id) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp)) {
                         com.zr.zr_gallery.ui.sticker.StickerThumb(sticker.id, Modifier.size(72.dp).clickable {
-                            val uses = st.placements.count { it.stickerId == sticker.id }
-                            overlays.actions(sticker.name, listOf(
-                                com.zr.zr_gallery.ui.glass.SheetAction(Icons.Rounded.Edit, "Rename") {
-                                    scope.launch { overlays.askName("Rename sticker", sticker.name)?.let { st.rename(sticker.id, it) } }
-                                },
-                                com.zr.zr_gallery.ui.glass.SheetAction(Icons.Rounded.Delete, "Delete sticker",
-                                    if (uses > 0) "Also takes it off $uses place${if (uses == 1) "" else "s"}" else null, danger = true) {
-                                    scope.launch { if (overlays.confirm("Delete \"${sticker.name}\"?")) st.delete(sticker.id) }
-                                },
-                            ))
+                            com.zr.zr_gallery.ui.sticker.stickerActions(sticker.id, overlays, nav, scope)
                         })
                         Text(sticker.name, color = Ink.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

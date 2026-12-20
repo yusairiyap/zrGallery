@@ -110,6 +110,9 @@ fun SmartTab() {
                     // Cards glide to their new places when a pinch changes the columns, as on the Albums tab.
                     AlbumCard(a, Modifier.animateItem().aspectRatio(0.82f), onClick = { nav.push(Route.Album(a)) })
                 }
+                if (g.title == "Made in zrGallery") item(key = "stickers") {
+                    com.zr.zr_gallery.ui.sticker.StickersCard(Modifier.animateItem().aspectRatio(0.82f)) { nav.push(Route.Stickers) }
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "end") {
                 Box(Modifier.fillMaxWidth().height(navClearance() + 40.dp).holdToPeek(setPeek))

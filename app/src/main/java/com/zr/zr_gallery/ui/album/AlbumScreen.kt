@@ -133,11 +133,14 @@ import kotlinx.coroutines.launch
 import com.zr.zr_gallery.ui.viewer.useAs
 import com.zr.zr_gallery.ui.sticker.StickerEdit
 import com.zr.zr_gallery.ui.sticker.StickerLayer
-import com.zr.zr_gallery.ui.sticker.addSticker
+import com.zr.zr_gallery.ui.sticker.createFrom
+import com.zr.zr_gallery.ui.sticker.rememberStickerTarget
+import com.zr.zr_gallery.ui.sticker.stickerMenu
 import com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle
+import com.zr.zr_gallery.data.tileSurface
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.ui.zIndex
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -241,13 +244,10 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             })
         })
         if (background != null) add(MenuEntry.Item(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(source.id, null) })
-        add(MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Add sticker", stickerMenuSubtitle(stickerSurface)) {
-            addSticker(stickerSurface, source.name, scope, overlays, nav)
+        add(MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Stickers…", stickerMenuSubtitle(stickerSurface)) {
+            // Opens as a second menu from the same button.
+            overlays.menu(menuAnchor.rect, stickerMenu(stickerSurface, source.name, scope, overlays, nav))
         })
-        if (stickers.count(stickerSurface) > 0) {
-            add(MenuEntry.Item(Icons.Rounded.Edit, "Edit stickers", "Move, resize, flip or replace") { StickerEdit.start(stickerSurface, source.name) })
-            add(MenuEntry.Item(Icons.Rounded.RestartAlt, "Reset stickers here", "Back to the middle at the starting size") { stickers.resetSurface(stickerSurface) })
-        }
         if (!source.isSmart && !inVault && !custom) add(MenuEntry.Item(Icons.Rounded.Lock, "Move folder to vault") {
             settings.setAlbumHidden(source.id, true)
             if (!embedded) nav.pop()
@@ -321,8 +321,8 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     shape = RoundedCornerShape(32.dp), strong = true,
                 ) {
                     val actions = buildList<@Composable () -> Unit> {
-                        add { ActionButton(Icons.Rounded.DashboardCustomize, "Collage") {
-                            val ids = selectedItems().map { it.key }; selected.clear(); nav.push(Route.Collage(ids = ids))
+                        add { ActionButton(Icons.Rounded.AutoAwesome, "Create") {
+                            createFrom(selectedItems(), scope, overlays, nav) { selected.clear() }
                         } }
                         add { ActionButton(Icons.Rounded.Slideshow, "Slideshow") { nav.push(Route.Slideshow(selectedItems())) } }
                         add { ActionButton(Icons.Rounded.Favorite, "Favorite") {
@@ -391,9 +391,14 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             val tile: @Composable (Int, MediaItem, Modifier) -> Unit = { i, item, mod ->
                 var wasSelected by remember { mutableStateOf(false) }
                 var draggedOut by remember { mutableStateOf(false) }
+                // Stickers stuck to this photo ride along with it when the grid
+                // scrolls or a pinch changes the columns.
+                val onTile = tileSurface(source.id, item.key)
+                val tileStickers = stickers.count(onTile) > 0
+                Box(mod.zIndex(if (tileStickers) 1f else 0f).then(rememberStickerTarget(onTile, stickerSurface))) {
                 AssetTile(
                     item, cellPx,
-                    mod.tileGestures(
+                    Modifier.fillMaxSize().tileGestures(
                         enabled = !arranging,
                         onTap = { if (selecting) toggle(item) else openViewer(i) },
                         onLongPress = {
@@ -416,6 +421,8 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     // One per row: show the original photo, not a thumbnail.
                     full = columns == 1,
                 )
+                if (tileStickers) StickerLayer(onTile, Modifier.matchParentSize(), source.name)
+                }
             }
             // Wide screens show more columns than the saved setting, so a pinch
             // asks for one more or fewer on screen and saves whichever setting

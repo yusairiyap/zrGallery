@@ -170,15 +170,9 @@ fun AlbumsTab() {
             }
             if (settings.backgroundFor(a.id) != null) add(SheetAction(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(a.id, null) })
             val cardSurface = "card:${a.id}"
-            add(SheetAction(Icons.Rounded.EmojiEmotions, "Add sticker to card", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle(cardSurface)) {
-                com.zr.zr_gallery.ui.sticker.addSticker(cardSurface, "${a.name} card", scope, overlays, nav)
+            add(SheetAction(Icons.Rounded.EmojiEmotions, "Stickers…", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle(cardSurface)) {
+                com.zr.zr_gallery.ui.sticker.stickerSheet(cardSurface, "${a.name} card", scope, overlays, nav)
             })
-            if (app.stickers.count(cardSurface) > 0) {
-                add(SheetAction(Icons.Rounded.Edit, "Edit card stickers", "Move, resize, flip or replace") {
-                    com.zr.zr_gallery.ui.sticker.StickerEdit.start(cardSurface, "${a.name} card")
-                })
-                add(SheetAction(Icons.Rounded.RestartAlt, "Reset card stickers", "Back to the middle at the starting size") { app.stickers.resetSurface(cardSurface) })
-            }
             add(SheetAction(Icons.Rounded.VisibilityOff, "Hide from list", "Show it again any time from Settings") {
                 settings.setListHidden(a.id, true)
                 if (selectedId == a.id) selectedId = null
@@ -259,8 +253,8 @@ fun AlbumsTab() {
                             overlays.menu(sortAnchor.rect, albumSortEntries(settings) + MenuEntry.Divider + itemSortEntries(settings) + MenuEntry.Divider +
                                 MenuEntry.Item(Icons.Rounded.FolderOpen, "Show Folders group", checked = settings.showFolders) { settings.setShowFolders(!settings.showFolders) } +
                                 MenuEntry.Divider +
-                                MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Add sticker to this page", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle("tab:albums")) {
-                                    com.zr.zr_gallery.ui.sticker.addSticker("tab:albums", "Albums page", scope, overlays, nav)
+                                MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Stickers on this page…", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle("tab:albums")) {
+                                    overlays.menu(sortAnchor.rect, com.zr.zr_gallery.ui.sticker.stickerMenu("tab:albums", "Albums page", scope, overlays, nav))
                                 })
                         }, Modifier.anchor(sortAnchor))
                         val dark = LocalDark.current
@@ -282,7 +276,7 @@ fun AlbumsTab() {
                     ReorderableItem(reorder, a.id, modifier = Modifier.zIndex(if (app.stickers.count("card:${a.id}") > 0) 1f else 0f)) { dragging ->
                         AlbumCard(
                             a,
-                            Modifier.aspectRatio(0.82f),
+                            Modifier.aspectRatio(0.82f).then(com.zr.zr_gallery.ui.sticker.rememberStickerTarget("card:${a.id}", "tab:albums")),
                             selected = wide && selectedId == a.id,
                             lifted = dragging,
                             onClick = { open(a) },
@@ -311,7 +305,7 @@ fun AlbumsTab() {
                     ReorderableItem(reorder, a.id, modifier = Modifier.zIndex(if (app.stickers.count("card:${a.id}") > 0) 1f else 0f)) { dragging ->
                         AlbumCard(
                             a,
-                            Modifier.aspectRatio(0.82f),
+                            Modifier.aspectRatio(0.82f).then(com.zr.zr_gallery.ui.sticker.rememberStickerTarget("card:${a.id}", "tab:albums")),
                             selected = wide && selectedId == a.id,
                             lifted = dragging,
                             onClick = { open(a) },

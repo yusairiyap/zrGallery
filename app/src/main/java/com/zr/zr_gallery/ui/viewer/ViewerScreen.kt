@@ -258,9 +258,8 @@ fun ViewerScreen(route: Route.Viewer) {
                                 overlays.toast(if (added == 0) "Already in $name" else "Added to $name")
                             }
                         })
-                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Start a collage") { nav.push(Route.Collage(ids = listOf(current.key))) })
-                        if (!current.isVideo) add(MenuEntry.Item(Icons.Rounded.ContentCut, "Make sticker", "Cut out the subject as a transparent PNG") {
-                            nav.push(Route.StickerMaker(current))
+                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Create…", if (current.isVideo) "Collage" else "Collage or sticker") {
+                            com.zr.zr_gallery.ui.sticker.createFrom(listOf(current), scope, overlays, nav)
                         })
                         add(MenuEntry.Divider)
                         val folderId = if (source?.isFolder == true) source.id else null
