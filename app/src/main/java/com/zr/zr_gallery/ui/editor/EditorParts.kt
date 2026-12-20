@@ -98,6 +98,8 @@ fun EditorScaffold(
     val haze = rememberScreenHaze()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight && maxWidth >= 700.dp
+        val panelWidth = if (maxWidth >= 1000.dp) 380.dp else 330.dp
+        val panelHeight = if (maxHeight < 640.dp) 150.dp else 186.dp
         HazeSource(haze, Modifier.fillMaxSize()) {
             AppBackdrop(Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
@@ -109,7 +111,7 @@ fun EditorScaffold(
                     Row(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
                         Box(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 12.dp), content = preview)
                         Glass(
-                            Modifier.width(if (maxWidth >= 1000.dp) 380.dp else 330.dp).fillMaxHeight().padding(end = 12.dp, bottom = 12.dp, top = 6.dp),
+                            Modifier.width(panelWidth).fillMaxHeight().padding(end = 12.dp, bottom = 12.dp, top = 6.dp),
                             RoundedCornerShape(28.dp), strong = true,
                         ) {
                             Column(Modifier.fillMaxSize().padding(10.dp)) {
@@ -130,7 +132,7 @@ fun EditorScaffold(
                         RoundedCornerShape(26.dp), strong = true,
                     ) {
                         Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                            Column(Modifier.fillMaxWidth().height(if (maxHeight < 640.dp) 150.dp else 186.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp), content = panel)
+                            Column(Modifier.fillMaxWidth().height(panelHeight).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp), content = panel)
                             Spacer(Modifier.height(4.dp))
                             ToolTabs(tools, tool, onTool, wrap = false)
                         }

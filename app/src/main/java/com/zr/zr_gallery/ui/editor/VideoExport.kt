@@ -21,6 +21,7 @@ import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SpeedChangeEffect
+import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
@@ -126,7 +127,7 @@ suspend fun exportVideo(
         val overlay = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(overlay)
         for (t in doc.texts) EditRender.drawText(canvas, t, ow.toFloat(), oh.toFloat())
-        video += OverlayEffect(ImmutableList.of(BitmapOverlay.createStaticBitmapOverlay(overlay)))
+        video += OverlayEffect(ImmutableList.of<TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(overlay)))
     }
 
     val audio = ArrayList<AudioProcessor>()
