@@ -326,9 +326,9 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             val columns = gridColumnsFor(settings.columns, widthDp)
             val masonry = settings.masonry && !arranging
             val flat = settings.gridStyle == "flat"
-            val side = if (flat) 0.dp else if (masonry) 10.dp else 6.dp
+            val side = if (flat) 0.dp else (settings.photoGap + if (masonry) 6 else 2).dp
             // Edge to edge still keeps a hairline between photos so they read apart.
-            val gap = if (flat) 1.dp else 4.dp
+            val gap = if (flat) 1.dp else settings.photoGap.dp
             val radius = if (flat) 0 else settings.tileRadius
             val d = LocalDensity.current
             val cellPx = with(d) { ((maxWidth - side * 2) / columns).roundToPx() }

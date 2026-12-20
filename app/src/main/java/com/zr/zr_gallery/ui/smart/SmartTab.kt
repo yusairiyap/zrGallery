@@ -92,9 +92,9 @@ fun SmartTab() {
                 .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setSmartColumns(it) }, { pinching = it })
                 .softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
             gridState,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = (settings.albumGap + 2).dp, end = (settings.albumGap + 2).dp),
+            verticalArrangement = Arrangement.spacedBy(settings.albumGap.dp),
+            horizontalArrangement = Arrangement.spacedBy(settings.albumGap.dp),
             userScrollEnabled = !pinching,
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "title") {

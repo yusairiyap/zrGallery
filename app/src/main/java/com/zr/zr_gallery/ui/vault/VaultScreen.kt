@@ -95,7 +95,7 @@ fun VaultScreen() {
                 Modifier.fillMaxSize().softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 64.dp, 48.dp),
                 gridState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy((app.settings.albumGap + 4).dp), horizontalArrangement = Arrangement.spacedBy((app.settings.albumGap + 4).dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.padding(top = top + 70.dp, start = 4.dp, end = 4.dp, bottom = 2.dp)) {

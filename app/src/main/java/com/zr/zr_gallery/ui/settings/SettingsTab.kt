@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.RoundedCorner
@@ -697,6 +698,11 @@ private fun GridItems() {
             }
         }
     }
+    SliderRow(
+        Icons.Rounded.SpaceBar,
+        if (s.flatGrid) "Album spacing" else "Spacing",
+        s.tileSpacing.toFloat(), 0f..16f, 15,
+    ) { s.setTileSpacing(it.roundToInt()) }
     SwitchRow(Icons.Rounded.Dashboard, "Masonry grid", "Keep each photo's shape instead of squares", s.masonry, s::setMasonry)
     SettingRow(
         Icons.Rounded.SwapVert, "Order",
@@ -787,7 +793,7 @@ private fun GridPreview(flat: Boolean, modifier: Modifier) {
     val t = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
     val r = app.settings.tileRadius
     Canvas(modifier.clip(RoundedCornerShape(if (flat) 4.dp else 10.dp))) {
-        val gap = if (flat) 1f else 4.dp.toPx()
+        val gap = if (flat) 1f else (app.settings.tileSpacing / 2f).dp.toPx()
         val side = (size.width - gap * 2) / 3
         for (i in 0 until 9) {
             val c = lerp(a, t, (i % 4) / 3f).copy(alpha = 0.35f + (i % 3) * 0.2f)

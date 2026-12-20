@@ -79,6 +79,7 @@ class AppSettings(context: Context) {
     var videoNoBlur by mutableStateOf(true); private set
     var hqBackgrounds by mutableStateOf(true); private set
     var tileRadius by mutableStateOf(12); private set
+    var tileSpacing by mutableStateOf(4); private set
     var collageFolderId by mutableStateOf<String?>(null); private set
     var snapFolderId by mutableStateOf<String?>(null); private set
     var albumPaneWidth by mutableStateOf(420.0); private set
@@ -151,6 +152,7 @@ class AppSettings(context: Context) {
         videoNoBlur = bool("videoNoBlur", true)
         hqBackgrounds = bool("hqBackgrounds", true)
         tileRadius = int("tileRadius", 12).coerceIn(0, 28)
+        tileSpacing = int("tileSpacing", 4).coerceIn(0, 16)
         collageFolderId = string("collageFolderId")
         snapFolderId = string("snapFolderId")
         albumPaneWidth = double("albumPaneWidth", 420.0)
@@ -217,6 +219,12 @@ class AppSettings(context: Context) {
     fun setHqBackgrounds(v: Boolean) { hqBackgrounds = v; put("hqBackgrounds", v) }
     @JvmName("changeTileRadius")
     fun setTileRadius(v: Int) { tileRadius = v.coerceIn(0, 28); put("tileRadius", tileRadius) }
+    @JvmName("changeTileSpacing")
+    fun setTileSpacing(v: Int) { tileSpacing = v.coerceIn(0, 16); put("tileSpacing", tileSpacing) }
+    /** Gap between photos in the Rounded look (Edge to edge keeps a hairline). */
+    val photoGap: Int get() = tileSpacing
+    /** Gap between album cards; 10dp at the default spacing. */
+    val albumGap: Int get() = 4 + (tileSpacing * 3) / 2
     @JvmName("changeSoftEdges")
     fun setSoftEdges(v: Boolean) { softEdges = v; put("softEdges", v) }
     @JvmName("changeAppBackground")
@@ -475,7 +483,7 @@ class AppSettings(context: Context) {
             "slideSeconds", "kenBurns", "highRefresh", "musicId", "musicTitle",
             "backgrounds", "favorites", "hiddenAlbums", "hiddenAssets", "collages",
             "customAlbums", "collageFolders", "listHiddenAlbums", "folderOrder",
-            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "videoNoBlur", "hqBackgrounds", "tileRadius", "collageFolderId",
+            "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "videoNoBlur", "hqBackgrounds", "tileRadius", "tileSpacing", "collageFolderId",
             "snapFolderId", "albumPaneWidth", "accentColor", "appBackground",
             "videoSwipeCloses", "videoSwipePages", "font", "showFolders",
         )
