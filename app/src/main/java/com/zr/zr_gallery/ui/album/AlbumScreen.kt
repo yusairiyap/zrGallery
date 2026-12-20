@@ -112,6 +112,9 @@ import com.zr.zr_gallery.ui.common.rememberAnchor
 import com.zr.zr_gallery.ui.common.rememberItems
 import com.zr.zr_gallery.ui.common.rememberLibrary
 import com.zr.zr_gallery.ui.common.statusTop
+import com.zr.zr_gallery.ui.common.swipeSelect
+import com.zr.zr_gallery.ui.common.keyAt
+import com.zr.zr_gallery.ui.common.scrollPx
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -170,6 +173,22 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
     BackHandler(enabled = selecting || arranging) { selected.clear(); arranging = false }
 
     fun toggle(item: MediaItem) { if (!selected.remove(item.key)) selected.add(item.key) }
+    // Swipe to select: what was ticked when the swipe began, so moving back undoes.
+    var swipeBase by remember { mutableStateOf<Set<String>?>(null) }
+    fun swipeSpan(start: Any, now: Any) {
+        val base = swipeBase ?: selected.toSet().also { swipeBase = it }
+        val a = visible.indexOfFirst { it.key == start }
+        val b = visible.indexOfFirst { it.key == now }
+        if (a < 0 || b < 0) return
+        val adding = start !in base
+        val range = visible.subList(minOf(a, b), maxOf(a, b) + 1).mapTo(HashSet()) { it.key }
+        val target = if (adding) base + range else base - range
+        val before = selected.size
+        selected.removeAll { it !in target }
+        visible.forEach { if (it.key in target && it.key !in selected) selected.add(it.key) }
+        if (selected.size != before) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    fun swipeEnd() { swipeBase = null }
     fun selectedItems() = visible.filter { it.key in selected }
     val context = androidx.compose.ui.platform.LocalContext.current
     fun openViewer(i: Int) = nav.push(Route.Viewer(visible, i, source, inVault))
@@ -418,7 +437,10 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                 masonry -> {
                     val state = rememberLazyStaggeredGridState()
                     LazyVerticalStaggeredGrid(
-                        StaggeredGridCells.Fixed(columns), gridMod.softScrollEdges(state, top + 64.dp, 72.dp), state, pad,
+                        StaggeredGridCells.Fixed(columns),
+                        gridMod.softScrollEdges(state, top + 64.dp, 72.dp)
+                            .swipeSelect(selecting, { state.keyAt(it) }, { state.scrollPx(it) }, ::swipeSpan, ::swipeEnd),
+                        state, pad,
                         verticalItemSpacing = gap, horizontalArrangement = Arrangement.spacedBy(gap),
                         userScrollEnabled = !pinching,
                     ) {
@@ -433,7 +455,10 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                 else -> {
                     val state = rememberLazyGridState()
                     LazyVerticalGrid(
-                        GridCells.Fixed(columns), gridMod.softScrollEdges(state, top + 64.dp, 72.dp), state, pad,
+                        GridCells.Fixed(columns),
+                        gridMod.softScrollEdges(state, top + 64.dp, 72.dp)
+                            .swipeSelect(selecting, { state.keyAt(it) }, { state.scrollPx(it) }, ::swipeSpan, ::swipeEnd),
+                        state, pad,
                         verticalArrangement = Arrangement.spacedBy(gap), horizontalArrangement = Arrangement.spacedBy(gap),
                         userScrollEnabled = !pinching,
                     ) {
