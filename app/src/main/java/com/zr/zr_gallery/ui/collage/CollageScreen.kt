@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 
 package com.zr.zr_gallery.ui.collage
 
@@ -157,6 +157,8 @@ fun CollageScreen(route: Route.Collage) {
     var bars by remember { mutableStateOf(true) }
     // The line whose swap menu is open, with where it is on screen.
     var lineMenu by remember { mutableStateOf<Pair<com.zr.zr_gallery.model.NodePath, androidx.compose.ui.geometry.Offset>?>(null) }
+    // The last menu shown, kept while it animates closed.
+    val lastMenu = remember { arrayOfNulls<Pair<com.zr.zr_gallery.model.NodePath, androidx.compose.ui.geometry.Offset>>(1) }
     var poke by remember { mutableIntStateOf(0) }
     val accent = MaterialTheme.colorScheme.primaryContainer
     val dark = LocalDark.current
@@ -428,12 +430,18 @@ fun CollageScreen(route: Route.Collage) {
                 ), Modifier.padding(6.dp))
             }
         }
-        // The frosted swap menu for a tapped line, over the collage.
-        val menu = lineMenu
+        // The frosted swap menu for a tapped line, over the collage. It pops
+        // out of the line and shrinks back when closed.
+        if (lineMenu != null) lastMenu[0] = lineMenu
+        val menu = lastMenu[0]
         val cur = root
-        if (menu != null && cur != null) {
-            androidx.activity.compose.BackHandler { lineMenu = null }
-            DividerMenu(
+        if (lineMenu != null) androidx.activity.compose.BackHandler { lineMenu = null }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = lineMenu != null && cur != null,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+        ) {
+            if (menu != null && cur != null) DividerMenu(
                 menu.first, cur, menu.second,
                 onDismiss = { lineMenu = null },
                 onSwap = { root = cur.swapSides(menu.first) },
@@ -444,6 +452,13 @@ fun CollageScreen(route: Route.Collage) {
                     val leafPath = menu.first + side
                     if (cur.at(leafPath) is CollageNode.Leaf) replacePhoto(leafPath)
                 },
+                panelModifier = Modifier.animateEnterExit(
+                    enter = androidx.compose.animation.scaleIn(
+                        androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                        initialScale = 0.6f,
+                    ),
+                    exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(160), targetScale = 0.8f),
+                ),
             )
         }
         }

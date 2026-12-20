@@ -7,6 +7,22 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.util.Size as AndroidSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -188,6 +204,10 @@ fun CollageCanvas(
         val currentLeaves by rememberUpdatedState(leaves)
         val tap by rememberUpdatedState(onTap)
         val change by rememberUpdatedState(onChange)
+        // While a line is being dragged, tiles follow at once; any other
+        // change (swap, turn, even, rotate, a new layout) glides into place.
+        val resizingUntil = remember { LongArray(1) }
+        val snapPx = with(d) { 24.dp.toPx() }
         fun hit(p: Offset) = currentLeaves.firstOrNull { it.rect.contains(p) }
 
         val gestures = if (!interactive) Modifier else Modifier.pointerInput(Unit) {
@@ -257,12 +277,24 @@ fun CollageCanvas(
             for (leaf in leaves) {
                 key(leaf.slot) {
                     val item = lib.item(leaf.id)
+                    val anim = remember { Animatable(leaf.rect, Rect.VectorConverter) }
+                    LaunchedEffect(leaf.rect) {
+                        val from = anim.targetValue
+                        val t = leaf.rect
+                        val jump = kotlin.math.abs(from.left - t.left) + kotlin.math.abs(from.top - t.top) +
+                            kotlin.math.abs(from.right - t.right) + kotlin.math.abs(from.bottom - t.bottom)
+                        if (jump < snapPx || System.currentTimeMillis() < resizingUntil[0]) anim.snapTo(t)
+                        else anim.animateTo(t, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+                    }
+                    val box = anim.value
+                    val moving = anim.isRunning
                     val isLifted = lifted?.first?.slot == leaf.slot
                     val isTarget = lifted != null && !isLifted && lifted?.second?.let { leaf.rect.contains(it) } == true
                     Box(
                         Modifier
-                            .offset { IntOffset(leaf.rect.left.roundToInt(), leaf.rect.top.roundToInt()) }
-                            .size(with(d) { leaf.rect.width.toDp() }, with(d) { leaf.rect.height.toDp() })
+                            .zIndex(if (moving) 1f else 0f)
+                            .offset { IntOffset(box.left.roundToInt(), box.top.roundToInt()) }
+                            .size(with(d) { box.width.toDp() }, with(d) { box.height.toDp() })
                             .graphicsLayer { alpha = if (isLifted) 0.35f else 1f }
                             .clip(RoundedCornerShape(radius)),
                     ) {
@@ -272,14 +304,14 @@ fun CollageCanvas(
                         when {
                             item == null -> Box(Modifier.fillMaxSize().background(Color.Gray.copy(alpha = 0.25f)))
                             item.isVideo && interactive -> CollageVideo(
-                                item, leaf.rect.size, ratio, crop,
+                                item, box.size, ratio, crop,
                                 muted = unmuted != leaf.slot, showControls = controlsFor == leaf.slot, onMuteTap = { onMuteTap(leaf.slot) },
                             )
-                            interactive && !item.isVideo && !item.isGif -> CroppedBox(leaf.rect.size, ratio, crop) {
+                            interactive && !item.isVideo && !item.isGif -> CroppedBox(box.size, ratio, crop) {
                                 ThumbImage(item, 512, Modifier.fillMaxSize(), ContentScale.Crop)
                                 FullImage(item, Modifier.fillMaxSize(), maxPx = 2048, contentScale = ContentScale.Crop)
                             }
-                            else -> CroppedBox(leaf.rect.size, ratio, crop) {
+                            else -> CroppedBox(box.size, ratio, crop) {
                                 ThumbImage(item, if (interactive) 1024 else 384, Modifier.fillMaxSize(), ContentScale.Crop)
                             }
                         }
@@ -314,7 +346,10 @@ fun CollageCanvas(
                         val cx = if (horizontal) line.area.left + line.firstSize + line.gap / 2 else line.area.center.x
                         val cy = if (horizontal) line.area.center.y else line.area.top + line.firstSize + line.gap / 2
                         onLineTap(line.path, origin + Offset(cx, cy))
-                    }) { r -> change(current.withRatio(line.path, r)) }
+                    }) { r ->
+                        resizingUntil[0] = System.currentTimeMillis() + 300
+                        change(current.withRatio(line.path, r))
+                    }
                 }
             }
             lifted?.let { (leaf, at) ->
@@ -376,8 +411,12 @@ fun DividerMenu(
     onEven: () -> Unit,
     onTurn: () -> Unit,
     onReplace: (side: Boolean) -> Unit,
+    panelModifier: Modifier = Modifier,
 ) {
     val split = root.at(path) as? CollageNode.Split ?: return
+    var swaps by remember { mutableStateOf(0) }
+    val spin by animateFloatAsState(swaps * 180f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), label = "spin")
+    val swap = { swaps++; onSwap() }
     val lib = rememberLibrary()
     val horizontal = split.axis == Axis.Horizontal
     val margin = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -385,25 +424,28 @@ fun DividerMenu(
         androidx.compose.ui.layout.Layout(
             content = {
                 com.zr.zr_gallery.ui.glass.Glass(
-                    Modifier.pointerInput(Unit) { detectTapGestures { } },
+                    panelModifier.pointerInput(Unit) { detectTapGestures { } },
                     RoundedCornerShape(26.dp), strong = true,
                 ) {
                     Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SideThumb(split.first, lib, if (horizontal) "Left" else "Top") { onReplace(false) }
+                            SwitchingThumb(split.first, horizontal, true) { SideThumb(it, lib, if (horizontal) "Left" else "Top") { onReplace(false) } }
                             Spacer(Modifier.width(12.dp))
                             Box(
-                                Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onSwap),
+                                Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = swap),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap sides", tint = Color.White, modifier = Modifier.size(28.dp))
+                                Icon(
+                                    if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap sides", tint = Color.White,
+                                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = spin },
+                                )
                             }
                             Spacer(Modifier.width(12.dp))
-                            SideThumb(split.second, lib, if (horizontal) "Right" else "Bottom") { onReplace(true) }
+                            SwitchingThumb(split.second, horizontal, false) { SideThumb(it, lib, if (horizontal) "Right" else "Bottom") { onReplace(true) } }
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MenuChip(if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap", onSwap)
+                            MenuChip(if (horizontal) Icons.Rounded.SwapHoriz else Icons.Rounded.SwapVert, "Swap", swap)
                             MenuChip(Icons.Rounded.VerticalSplit, "Even", onEven)
                             MenuChip(Icons.Rounded.ScreenRotationAlt, "Turn", onTurn)
                         }
@@ -422,6 +464,22 @@ fun DividerMenu(
             }
         }
     }
+}
+
+/** A side of the swap menu that slides across when the two sides trade places. */
+@Composable
+private fun SwitchingThumb(n: CollageNode, horizontal: Boolean, leading: Boolean, content: @Composable (CollageNode) -> Unit) {
+    AnimatedContent(
+        n, contentKey = { firstLeaf(it) + "/" + it.leafCount },
+        transitionSpec = {
+            // The new picture comes in from the other side, the old one leaves towards it.
+            val dir = if (leading) 1 else -1
+            val enter = if (horizontal) slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir } else slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir }
+            val exit = if (horizontal) slideOutHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir } else slideOutVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it * dir }
+            (enter + fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith (exit + fadeOut() + scaleOut(targetScale = 0.85f))
+        },
+        label = "side",
+    ) { content(it) }
 }
 
 @Composable
