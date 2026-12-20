@@ -156,6 +156,8 @@ private fun Screen(route: Route) {
         is Route.SettingsPage -> SettingsPageScreen(route.category)
         is Route.StickerMaker -> com.zr.zr_gallery.ui.sticker.StickerMakerScreen(route)
         Route.Stickers -> com.zr.zr_gallery.ui.sticker.StickerLibraryScreen()
+        is Route.Editor -> if (route.item.isVideo) com.zr.zr_gallery.ui.editor.VideoEditorScreen(route.item)
+            else com.zr.zr_gallery.ui.editor.PhotoEditorScreen(route.item)
     }
 }
 

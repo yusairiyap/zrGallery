@@ -72,6 +72,9 @@ sealed class Route {
 
     /** The sticker library, from "Made in zrGallery". */
     data object Stickers : Route()
+
+    /** The photo or video editor for [item]. */
+    data class Editor(val item: MediaItem) : Route()
 }
 
 class Entry(val route: Route, val key: String) {

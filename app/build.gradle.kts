@@ -120,6 +120,9 @@ dependencies {
 
     // Video playback.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    // Video editor: trims, crops, turns, colours and re-encodes on the phone.
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
 
     // Images: sized thumbnails and full pictures, with a memory cache.
     implementation("io.coil-kt:coil-compose:2.7.0")
