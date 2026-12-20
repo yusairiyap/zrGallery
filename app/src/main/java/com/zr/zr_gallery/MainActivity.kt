@@ -190,7 +190,11 @@ private fun PermissionGate(content: @Composable () -> Unit) {
             if (e == Lifecycle.Event.ON_RESUME) {
                 // Back from Android settings, or new photos taken while away.
                 val now = activity.hasMediaAccess()
-                if (now && access) app.repo.refresh(0) else access = now
+                if (now && access) {
+                    app.repo.refresh(0)
+                    // A download may still be finishing when you come back; look once more.
+                    app.repo.reloadSoon(2500)
+                } else access = now
             }
         }
         owner.lifecycle.addObserver(obs)

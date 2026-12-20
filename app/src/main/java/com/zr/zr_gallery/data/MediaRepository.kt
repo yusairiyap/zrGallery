@@ -50,14 +50,26 @@ class MediaRepository(private val context: Context) {
         }
     }
 
+    /** A second look a little later, without cancelling a reload already queued. */
+    fun reloadSoon(delayMs: Long) {
+        scope.launch { delay(delayMs); reload() }
+    }
+
     fun startWatching() {
         if (observer != null) return
         val o = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) = refresh()
         }
-        context.contentResolver.registerContentObserver(
-            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), true, o,
+        // The phone announces changes on each collection's own address, and a
+        // file saved by a browser or app may only show up on the Downloads or
+        // Images one, so listen to all of them, not just the general one.
+        val uris = listOf(
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL),
         )
+        for (u in uris) context.contentResolver.registerContentObserver(u, true, o)
         observer = o
     }
 
