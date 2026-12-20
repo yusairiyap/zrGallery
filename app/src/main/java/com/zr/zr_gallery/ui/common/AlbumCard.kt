@@ -81,9 +81,10 @@ fun AlbumCard(
     val accent = MaterialTheme.colorScheme.primary
     val border by animateColorAsState(if (selected) accent else Color.Transparent, label = "b")
     // Follows the corner roundness setting; the default (12) gives 24dp cards.
-    val r = (settings.tileRadius * 2).coerceIn(4, 44)
+    // 0 gives fully square cards.
+    val r = (settings.tileRadius * 2).coerceAtMost(44)
     val shape = RoundedCornerShape(r.dp)
-    val outer = RoundedCornerShape((r + 2).dp)
+    val outer = RoundedCornerShape((if (r == 0) 0 else r + 2).dp)
     Box(
         modifier
             .shadow(if (lifted) 18.dp else 8.dp, outer, ambientColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f), spotColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f))

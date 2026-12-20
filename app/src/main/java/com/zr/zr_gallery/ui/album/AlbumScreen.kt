@@ -367,6 +367,8 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                     selecting = selecting,
                     favorite = settings.isFavorite(item.key),
                     radius = radius,
+                    // One per row: show the original photo, not a thumbnail.
+                    full = columns == 1,
                 )
             }
             // Wide screens show more columns than the saved setting, so a pinch

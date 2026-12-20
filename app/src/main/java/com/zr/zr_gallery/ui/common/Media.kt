@@ -157,10 +157,12 @@ fun AssetTile(
     favorite: Boolean = false,
     radius: Int = 0,
     contentScale: ContentScale = ContentScale.Crop,
+    /** Load the original photo on top of the thumbnail (one per row). */
+    full: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val scale by animateFloatAsState(if (selected) 0.88f else 1f, tween(180), label = "sel")
+    val tint by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "sel")
     val shape = RoundedCornerShape(radius.dp)
     val accent = MaterialTheme.colorScheme.primary
     Box(
@@ -174,8 +176,11 @@ fun AssetTile(
             // Same shape as the photo, so no square corner shows behind it.
             .background(if (LocalDark.current) Color(0xFF15141C) else Color(0xFFE6E4EE), shape),
     ) {
-        Box(Modifier.fillMaxSize().scale(scale).clip(if (selected) RoundedCornerShape((radius + 10).dp) else shape)) {
+        Box(Modifier.fillMaxSize().clip(shape)) {
             ThumbImage(item, thumbSizeFor(px), Modifier.fillMaxSize(), contentScale)
+            if (full && !item.isVideo) FullImage(item, Modifier.fillMaxSize(), maxPx = 4096, contentScale = contentScale)
+            // Selected: a light wash of the accent colour, no frame.
+            if (tint > 0f) Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.28f * tint)))
         }
         if (item.isVideo) {
             Row(

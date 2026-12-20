@@ -278,7 +278,6 @@ fun AlbumsTab() {
                         )
                     }
                 }
-                item(key = "new") { NewAlbumCard(Modifier.animateItem()) { newAlbum() } }
                 if (settings.showFolders) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "h-folders") {
                     SectionHeader("Folders", Modifier.animateItem().holdToPeek(setPeek)) {
@@ -373,17 +372,3 @@ internal fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing
     }
 }
 
-@Composable
-private fun NewAlbumCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.aspectRatio(0.82f).clip(RoundedCornerShape(24.dp))
-            .border(1.5.dp, Ink.muted.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.Add, null, tint = Ink.accent, modifier = Modifier.size(36.dp))
-            Text("New album", color = Ink.muted, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}

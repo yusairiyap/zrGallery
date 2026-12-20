@@ -691,12 +691,9 @@ private fun GridItems() {
     val scope = rememberCoroutineScope()
     val orderAnchor = rememberAnchor()
     GridStylePicker()
-    AnimatedVisibility(s.gridStyle != "flat") {
-        Column {
-            SliderRow(Icons.Rounded.RoundedCorner, "Corner roundness", s.tileRadius.toFloat(), 0f..28f, 13) {
-                s.setTileRadius(it.roundToInt())
-            }
-        }
+    // Edge to edge keeps photos square, so there it only shapes the album cards.
+    SliderRow(Icons.Rounded.RoundedCorner, if (s.flatGrid) "Album corner roundness" else "Corner roundness", s.tileRadius.toFloat(), 0f..28f, 13) {
+        s.setTileRadius(it.roundToInt())
     }
     SliderRow(
         Icons.Rounded.SpaceBar,
