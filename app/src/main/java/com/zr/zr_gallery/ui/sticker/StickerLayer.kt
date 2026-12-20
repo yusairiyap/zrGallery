@@ -306,7 +306,7 @@ private fun StickerPanel(p: StickerPlacement, anchor: Rect, surfaceName: String?
     Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         // A popup is its own window, so it can't blur the screen behind it; it uses the tinted glass.
         androidx.compose.runtime.CompositionLocalProvider(com.zr.zr_gallery.ui.glass.LocalHaze provides null) {
-        Glass(Modifier.widthIn(max = 360.dp), RoundedCornerShape(22.dp), strong = true) {
+        Glass(Modifier.widthIn(max = 400.dp), RoundedCornerShape(22.dp), strong = true) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PanelButton(Icons.Rounded.SwapHoriz, "Replace") {
@@ -326,6 +326,7 @@ private fun StickerPanel(p: StickerPlacement, anchor: Rect, surfaceName: String?
                         store.remove(p.id)
                         StickerEdit.selected = null
                     }
+                    PanelButton(Icons.Rounded.Check, "Close") { StickerEdit.selected = null }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
                     Text("Size", color = Ink.muted, fontSize = 12.sp)
