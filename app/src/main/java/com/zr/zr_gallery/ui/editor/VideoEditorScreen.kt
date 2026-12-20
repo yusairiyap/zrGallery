@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Hd
@@ -150,6 +151,7 @@ private val videoTools = listOf(
     ToolDef("looks", "Looks", Icons.Rounded.AutoAwesome),
     ToolDef("speed", "Speed", Icons.Rounded.Speed),
     ToolDef("sound", "Sound", Icons.Rounded.VolumeUp),
+    ToolDef("quality", "Quality", Icons.Rounded.HighQuality),
     ToolDef("text", "Text", Icons.Rounded.TextFields),
 )
 
@@ -562,13 +564,22 @@ fun VideoEditorScreen(item: MediaItem) {
                 TileRow {
                     IconTile(Icons.Rounded.VolumeUp, "Sound on", !doc.mute) { set(doc.copy(mute = false)) }
                     IconTile(Icons.Rounded.VolumeOff, "Mute", doc.mute) { set(doc.copy(mute = true)) }
-                    TileGap()
+                }
+                if (!doc.mute) EditSlider("Volume", "${(doc.volume * 100).roundToInt()}%", doc.volume, 0f..2f,
+                    { edit(doc.copy(volume = it)) }, { done() }, { set(doc.copy(volume = 1f)) }, Icons.Rounded.VolumeUp)
+            }
+            "quality" -> {
+                TileRow {
                     IconTile(Icons.Rounded.HighQuality, "Original", doc.shortSide == 0) { set(doc.copy(shortSide = 0)) }
                     IconTile(Icons.Rounded.Hd, "1080p", doc.shortSide == 1080) { set(doc.copy(shortSide = 1080)) }
                     IconTile(Icons.Rounded.Sd, "720p", doc.shortSide == 720) { set(doc.copy(shortSide = 720)) }
                 }
-                if (!doc.mute) EditSlider("Volume", "${(doc.volume * 100).roundToInt()}%", doc.volume, 0f..2f,
-                    { edit(doc.copy(volume = it)) }, { done() }, { set(doc.copy(volume = 1f)) }, Icons.Rounded.VolumeUp)
+                val (sw, sh) = videoOutputSize(doc, videoSize.width, videoSize.height)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AspectRatio, null, tint = Ink.muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("$sw × $sh", color = Ink.onGlass, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
             }
             else -> {
                 val t = doc.texts.firstOrNull { it.id == selectedText }
