@@ -1,7 +1,9 @@
 # zrGallery
 
-A photo and video gallery for Android, written in Flutter. It has a frosted
-glass look in light and dark mode and a floating navigation bar.
+A photo and video gallery for Android, written in Kotlin with Jetpack Compose.
+It has a frosted glass look in light and dark mode and a floating navigation bar.
+Version 1 was a Flutter app; version 2 installs over it and keeps its albums,
+collages and settings.
 
 ## Features
 
@@ -37,108 +39,81 @@ are not encrypted, so other gallery apps can still see them.
 ## Architecture
 
 ```
-lib/
-  main.dart                 App start: loads settings, theme, edge-to-edge, permission gate
-  core/
-    app_theme.dart          Light and dark Material 3 themes, GlassColors helpers
-    layout.dart             Phone / tablet / wide breakpoints and grid columns
-    platform.dart           Keep-screen-on channel, duration formatting
-    build_info.dart         Commit hash and run number stamped in by the build
+app/src/main/java/com/zr/zr_gallery/
+  MainActivity.kt           Edge to edge, theme, app size, permission gate, screen switch
+  ZrApp.kt                  Application: settings, media repository, backup, file helpers
   data/
-    app_settings.dart       AppSettings (ChangeNotifier, saved with shared_preferences) and AppScope
-    media_repository.dart   MediaRepository over photo_manager, AlbumSource for folders, smart and custom albums
-    backup.dart             Backup to and restore from a JSON file
-  models/
-    collage.dart            Collage layout as a binary split tree, style, presets (JSON)
-    collage_layouts.dart    Ready-made layouts for any number of items
-    custom_album.dart       Custom albums, collage folders, list reorder helper
-  widgets/
-    glass.dart              Glass panel, glass icon button, shared blur group, coloured backdrop, toast
-    glass_menu.dart         Glass pop-up menu for the three-dot buttons
-    expandable_bar.dart     Button bar that opens a second row instead of scrolling
-    pinch_columns.dart      Pinch to change grid columns with a live zoom
-    sort_menu.dart          Sort order menu entries for each tab
-    glass_nav.dart          Floating glass navigation (bottom bar or side rail)
-    sheets.dart             Glass action sheets, name prompt, album picker
-    shimmer.dart            Loading placeholders and fade-in images
-    view_rotation.dart      Two-finger rotate for the viewers
-    media.dart              Thumbnails, grid tiles, looping video, folder background and accent
-    album_card.dart         Folder and smart-album cards
-    zoom_image.dart         Pan and zoom image with double-tap zoom
-    video_page.dart         Video player with gestures, speed and loop
-    collage_view.dart       Live collage layout with draggable dividers and swaps
-  screens/
-    home_shell.dart         Permission screen and the four tabs
-    albums_screen.dart      Folder grid (two panes on wide screens)
-    album_screen.dart       One folder: background, grid, multi-select actions
-    viewer_screen.dart      Full-screen pager for photos and videos
-    collage_screen.dart     Collage editor, presets and export
-    collages_screen.dart    Saved collage presets
-    smart_albums_screen.dart
-    settings_screen.dart
-    vault_screen.dart       Fingerprint-locked hidden items and folders
-    slideshow_screen.dart
-    asset_picker.dart       Picker used to add items to a collage or pick a background
-android/                    Only the files we customise (manifest, MainActivity, styles, Gradle)
-test/                       Collage tree unit tests and a floating-nav widget test
+    MediaItem.kt            One photo or video, folders, the in-memory Library index
+    MediaRepository.kt      Reads MediaStore once, keeps the index fresh with a content observer
+    AppSettings.kt          Every setting as Compose state, saved in SharedPreferences.
+                            Reads the Flutter app's saved settings once on first start.
+    AlbumSource.kt          Folders, custom albums and the smart albums as filters over the index
+    Backup.kt               Backup to and restore from a JSON file (same format as version 1)
+    FileOps.kt, OwnFolders.kt  Move, copy, delete, and the Collages and Snaps folders
+    ActivityBridge.kt       System dialogs, file pickers, permission and fingerprint prompts
+  model/                    Collage split tree, ready-made layouts, custom albums
+  ui/
+    theme/                  Material 3 colours from the accent, background presets, grid sizes
+    glass/                  Glass panels (Haze blur on Android 12+), menus, sheets, toasts
+    nav/                    Small screen stack with enter and leave animations
+    common/                 Thumbnails, grid tiles, album cards, pinch to resize, shared actions
+    home/                   The four tabs and the Albums tab
+    album/                  One album: background, grid, multi-select actions, reorder
+    viewer/                 Full-screen pager, zoom and twist, video player, timeline strip
+    collage/                Live collage editor, collage tab, export to PNG
+    smart/, vault/, slideshow/, picker/, settings/
+app/src/test/               Collage tree and layout tests
 ```
 
-State lives in one `AppSettings` object shared through an `InheritedNotifier`
-(`AppScope`), so there is no extra state-management package. Media comes from
-the device's media store through `photo_manager`, so nothing is copied or uploaded.
+Thumbnails come from `ContentResolver.loadThumbnail` at the size each tile
+needs, through Coil. Nothing is copied or uploaded.
 
 ## Building in the cloud (GitHub Actions)
 
-The build copies the pc-ify recipe. Only the Android files we change are in the
-repository. On the runner, `flutter create` fills in the rest (Gradle wrapper and
-so on), then the workflow runs `flutter analyze`, `flutter test`, and
-`flutter build apk --release --split-per-abi`. The build passes the short commit
-hash and the run number in with `--dart-define`, and uses the run number as the
-Android version code so each build installs over the last.
+The workflow (`.github/workflows/build-apk.yml`) follows the pc-ify recipe. It
+runs the unit tests, builds a signed release APK with
+`./gradlew assembleRelease`, checks the signature with `apksigner`, and uploads
+the APK. The short commit hash becomes the version name and the version code is
+100000 plus the run number, above every Flutter build, so each build installs
+over the last one and over version 1.
 
-The workflow (`.github/workflows/build-apk.yml`) runs on every pull request, on
-pushes to `main`, and by hand from the Actions tab ("Run workflow").
+It runs on every pull request, on pushes to `main`, and by hand from the
+Actions tab ("Run workflow").
 
 ### Getting the APK
 
 1. Open the repository's **Actions** tab and pick the latest green **Build APK** run.
-2. Under **Artifacts**, download `zrgallery-arm64-<run number>` (most phones and
-   tablets). Pushes to `main` and manual runs also upload `zrgallery-armv7-<run number>`
-   for older 32-bit devices.
-3. Unzip it to get `app-arm64-v8a-release.apk`, copy it to the device and open it.
+2. Under **Artifacts**, download `zrgallery-<run number>`.
+3. Unzip it to get `zrgallery-<run number>.apk`, copy it to the device and open it.
    Android will ask you to allow installs from that app the first time.
 
 Artifacts are kept for 30 days.
 
 ### Release signing
 
-Without secrets each run signs the APK with a fresh debug key, so a new build
-won't install over the last one ("App not installed"). Add these repository
-secrets, as in pc-ify, and every build is signed with the same key:
+Every build is signed with the same key from these repository secrets, as in
+pc-ify:
 
 - `ANDROID_KEYSTORE_BASE64` (the `.jks` file, base64 encoded)
 - `ANDROID_KEYSTORE_PASSWORD`
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-An APK signed with one key can't be installed over one signed with another, so
-uninstall the debug build once if you switch.
+An APK signed with one key can't be installed over one signed with another.
 
 ## Building locally
 
-Needs Flutter 3.50 (stable) and the Android SDK.
+Needs JDK 17 and the Android SDK (platform 35).
 
 ```bash
-flutter pub get
-flutter create --org com.zr --project-name zr_gallery --platforms=android .
-flutter analyze
-flutter test
-flutter run            # on a connected device
-flutter build apk --release --split-per-abi
+./gradlew testDebugUnitTest
+./gradlew installDebug        # on a connected device
+./gradlew assembleRelease     # signed only when key.properties is present
 ```
 
 ## Permissions
 
 Photos and videos (and, on Android 14+, partial "selected photos" access), music
-for the slideshow song picker, and biometrics for the vault. On Android 9 and
-older it uses the old storage permission instead.
+for the slideshow song picker (asked for when you pick a song), and biometrics
+for the vault. On Android 12 and older it uses the old storage permission
+instead. Android 10 or newer is needed.
