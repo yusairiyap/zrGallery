@@ -135,7 +135,7 @@ import com.zr.zr_gallery.ui.sticker.StickerEdit
 import com.zr.zr_gallery.ui.sticker.StickerLayer
 import com.zr.zr_gallery.ui.sticker.createFrom
 import com.zr.zr_gallery.ui.sticker.rememberStickerTarget
-import com.zr.zr_gallery.ui.sticker.stickerMenu
+import com.zr.zr_gallery.ui.common.deleteFolder
 import com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle
 import com.zr.zr_gallery.data.tileSurface
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -244,9 +244,10 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             })
         })
         if (background != null) add(MenuEntry.Item(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(source.id, null) })
-        add(MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Stickers…", stickerMenuSubtitle(stickerSurface)) {
-            // Opens as a second menu from the same button.
-            overlays.menu(menuAnchor.rect, stickerMenu(stickerSurface, source.name, scope, overlays, nav))
+        add(MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Sticker", stickerMenuSubtitle(stickerSurface)) {
+            // Edit mode: the bar at the top has Add, Reset and Remove.
+            selected.clear(); arranging = false
+            StickerEdit.start(stickerSurface, source.name)
         })
         if (!source.isSmart && !inVault && !custom) add(MenuEntry.Item(Icons.Rounded.Lock, "Move folder to vault") {
             settings.setAlbumHidden(source.id, true)
@@ -255,6 +256,21 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
         if (inVault && !source.isSmart) add(MenuEntry.Item(Icons.Rounded.LockOpen, "Take folder out of vault") {
             settings.setAlbumHidden(source.id, false)
             nav.pop()
+        })
+        if (custom) add(MenuEntry.Item(Icons.Rounded.Delete, "Delete album", "Your photos and videos stay where they are", danger = true) {
+            scope.launch {
+                if (overlays.confirm("Delete \"${source.name}\"?", "Only the album goes. Your photos and videos stay where they are.")) {
+                    settings.deleteAlbum(customId!!)
+                    app.stickers.clearGroup(stickerSurface)
+                    if (!embedded) nav.pop()
+                }
+            }
+        })
+        if (source.isFolder && !inVault) add(MenuEntry.Item(Icons.Rounded.Delete, "Delete folder", "Moves its ${visible.size} items to the phone's trash", danger = true) {
+            scope.launch {
+                val gone = deleteFolder(overlays, source.name, all)
+                if (gone && !embedded) nav.pop()
+            }
         })
         if (!custom) { add(MenuEntry.Divider); addAll(itemSortEntries(settings)) }
     }
@@ -399,7 +415,9 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                 AssetTile(
                     item, cellPx,
                     Modifier.fillMaxSize().tileGestures(
-                        enabled = !arranging,
+                        // In sticker edit mode photos don't open or select;
+                        // Done in the sticker bar brings that back.
+                        enabled = !arranging && !StickerEdit.editing,
                         onTap = { if (selecting) toggle(item) else openViewer(i) },
                         onLongPress = {
                             draggedOut = false
@@ -429,8 +447,10 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             // gives the nearest count in that direction.
             val minCols = gridColumnsFor(1, widthDp)
             val maxCols = gridColumnsFor(8, widthDp)
+            val pinch = !StickerEdit.editing
             val gridMod = Modifier.fillMaxSize().alpha(gridAlpha)
                 .pinchColumns(columns, minCols, maxCols, { target ->
+                    if (!pinch) return@pinchColumns
                     val fewer = target < columns
                     (1..8).map { it to gridColumnsFor(it, widthDp) }
                         .filter { (_, shown) -> if (fewer) shown < columns else shown > columns }

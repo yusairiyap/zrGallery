@@ -93,6 +93,48 @@ object Cutout {
         return a
     }
 
+    /**
+     * Keeps only the solid shapes the person tapped ([points], x and y in
+     * pixels): everything not joined to a tapped spot goes. A tap just off
+     * the shape snaps to the nearest solid pixel within [reach].
+     */
+    fun keepAt(a: FloatArray, w: Int, h: Int, points: List<IntArray>, reach: Int): FloatArray {
+        if (points.isEmpty()) return a
+        val n = w * h
+        val keep = BooleanArray(n)
+        val queue = IntArray(n)
+        var tail = 0
+        for (pt in points) {
+            val px = pt[0].coerceIn(0, w - 1)
+            val py = pt[1].coerceIn(0, h - 1)
+            var seed = -1
+            if (a[py * w + px] >= 0.5f) seed = py * w + px
+            else {
+                var best = Int.MAX_VALUE
+                for (y in max(0, py - reach)..min(h - 1, py + reach)) for (x in max(0, px - reach)..min(w - 1, px + reach)) {
+                    if (a[y * w + x] < 0.5f) continue
+                    val d = (x - px) * (x - px) + (y - py) * (y - py)
+                    if (d < best) { best = d; seed = y * w + x }
+                }
+            }
+            if (seed >= 0 && !keep[seed]) { keep[seed] = true; queue[tail++] = seed }
+        }
+        if (tail == 0) return a
+        var head = 0
+        while (head < tail) {
+            val i = queue[head++]
+            val x = i % w
+            val y = i / w
+            if (x > 0) { val j = i - 1; if (!keep[j] && a[j] >= 0.5f) { keep[j] = true; queue[tail++] = j } }
+            if (x < w - 1) { val j = i + 1; if (!keep[j] && a[j] >= 0.5f) { keep[j] = true; queue[tail++] = j } }
+            if (y > 0) { val j = i - w; if (!keep[j] && a[j] >= 0.5f) { keep[j] = true; queue[tail++] = j } }
+            if (y < h - 1) { val j = i + w; if (!keep[j] && a[j] >= 0.5f) { keep[j] = true; queue[tail++] = j } }
+        }
+        val near = dilate(keep, w, h, 2)
+        for (i in 0 until n) if (!near[i]) a[i] = 0f
+        return a
+    }
+
     private fun dilate(m: BooleanArray, w: Int, h: Int, r: Int): BooleanArray {
         val tmp = BooleanArray(m.size)
         val out = BooleanArray(m.size)
@@ -334,10 +376,14 @@ object Cutout {
     }
 
     /** The whole chain, from confidence mask and brush strokes to alpha. */
-    fun alpha(conf: FloatArray, paint: ByteArray?, w: Int, h: Int, p: CutoutParams, regions: List<IntArray> = emptyList()): FloatArray {
+    fun alpha(
+        conf: FloatArray, paint: ByteArray?, w: Int, h: Int, p: CutoutParams,
+        regions: List<IntArray> = emptyList(), focus: List<IntArray> = emptyList(),
+    ): FloatArray {
         var a = baseAlpha(conf, p.threshold)
         if (p.keepLargest) keepLargestIn(a, w, h, regions)
         if (p.grow != 0) a = spread(a, w, h, abs(p.grow), p.grow > 0)
+        if (focus.isNotEmpty()) keepAt(a, w, h, focus, max(w, h) / 25)
         if (paint != null) applyPaint(a, paint)
         if (p.feather > 0) a = blur(a, w, h, p.feather)
         return a

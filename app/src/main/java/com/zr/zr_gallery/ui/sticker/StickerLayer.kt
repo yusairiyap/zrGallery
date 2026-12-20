@@ -142,6 +142,8 @@ object StickerEdit {
     var anchor by mutableStateOf(Rect.Zero)
     /** A finger is moving a sticker: the panel steps aside. */
     var dragging by mutableStateOf(false)
+    /** The home tab showing now; stickers live on the Albums tab (0). */
+    var homeTab by mutableStateOf(0)
 
     fun start(surface: String? = target, name: String? = targetName) {
         editing = true
@@ -359,12 +361,16 @@ private fun snapAngle(deg: Float): Float {
 fun StickerOverlay() {
     val nav = LocalNav.current
     val haze = ScreenHaze.states[nav.top.key]
+    // Only over the screens stickers live on: an album page, or the Albums
+    // tab. The sticker maker, the viewer and other tabs hide the bar and panel.
+    val route = nav.top.route
+    val onStickerScreen = route is Route.Album || (route is Route.Home && StickerEdit.homeTab == 0)
     CompositionLocalProvider(LocalHaze provides haze) {
         Box(Modifier.fillMaxSize()) {
-            StickerEditBar(Modifier.align(Alignment.TopCenter))
+            StickerEditBar(Modifier.align(Alignment.TopCenter), visible = onStickerScreen)
             val store = app.stickers
             val p = StickerEdit.selected?.let { id -> store.placements.firstOrNull { it.id == id } }
-            if (StickerEdit.editing && p != null && !StickerEdit.dragging && StickerEdit.anchor != Rect.Zero) {
+            if (onStickerScreen && StickerEdit.editing && p != null && !StickerEdit.dragging && StickerEdit.anchor != Rect.Zero) {
                 StickerPanel(p, StickerEdit.anchor)
             }
         }
@@ -591,89 +597,60 @@ fun addSticker(surface: String, name: String?, scope: CoroutineScope, overlays: 
 }
 
 /**
- * The sticker actions for a page, as menu entries for a "Stickers…"
- * submenu: add, edit, reset, remove. They cover the page and every photo
- * on it.
- */
-fun stickerMenu(surface: String, name: String, scope: CoroutineScope, overlays: Overlays, nav: Nav): List<MenuEntry> {
-    val store = app.stickers
-    val album = surface.startsWith("album:")
-    val n = if (album) store.countInGroup(surface) else store.count(surface)
-    return buildList {
-        add(MenuEntry.Header(if (n == 0) "No stickers here yet" else "$n sticker${if (n == 1) "" else "s"} here"))
-        add(MenuEntry.Item(Icons.Rounded.Add, "Add sticker", "From your stickers, or make a new one") { addSticker(surface, name, scope, overlays, nav) })
-        add(MenuEntry.Item(Icons.Rounded.Edit, "Edit stickers", "Move, resize, flip or replace", enabled = n > 0) { StickerEdit.start(surface, name) })
-        add(MenuEntry.Item(Icons.Rounded.RestartAlt, "Reset stickers", "Back to the middle at the starting size", enabled = n > 0) {
-            if (album) store.resetGroup(surface) else store.resetSurface(surface)
-        })
-        add(MenuEntry.Item(Icons.Rounded.Delete, "Remove stickers here", "They stay in your sticker library", danger = true, enabled = n > 0) {
-            scope.launch {
-                if (overlays.confirm("Remove the stickers here?", "They stay in your sticker library.", "Remove")) {
-                    if (album) store.clearGroup(surface) else store.clearSurface(surface)
-                }
-            }
-        })
-    }
-}
-
-/** The same actions for one album card, as a sheet (card actions are sheets). */
-fun stickerSheet(surface: String, name: String, scope: CoroutineScope, overlays: Overlays, nav: Nav) {
-    val store = app.stickers
-    val n = store.count(surface)
-    overlays.actions("Stickers on $name", buildList {
-        add(SheetAction(Icons.Rounded.Add, "Add sticker", "From your stickers, or make a new one") { addSticker(surface, name, scope, overlays, nav) })
-        if (n > 0) {
-            add(SheetAction(Icons.Rounded.Edit, "Edit stickers", "Move, resize, flip or replace") { StickerEdit.start(surface, name) })
-            add(SheetAction(Icons.Rounded.RestartAlt, "Reset stickers", "Back to the middle at the starting size") { store.resetSurface(surface) })
-            add(SheetAction(Icons.Rounded.Delete, "Remove stickers here", "They stay in your sticker library", danger = true) { store.clearSurface(surface) })
-        }
-    })
-}
-
-/**
- * The bar at the top while sticker edit mode is on: where new stickers go,
- * Add, and Done.
+ * The bar at the top while sticker edit mode is on: where stickers go, and
+ * Add, Reset, Remove and Done for that page or card.
  */
 @Composable
-fun StickerEditBar(modifier: Modifier = Modifier) {
+fun StickerEditBar(modifier: Modifier = Modifier, visible: Boolean = true) {
     val overlays = LocalOverlays.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
+    val store = app.stickers
     AnimatedVisibility(
-        StickerEdit.editing, modifier,
+        StickerEdit.editing && visible, modifier,
         enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it },
     ) {
-        Glass(Modifier.statusBarsPadding().padding(top = 64.dp, start = 16.dp, end = 16.dp).widthIn(max = 460.dp), RoundedCornerShape(26.dp), strong = true) {
+        Glass(Modifier.statusBarsPadding().padding(top = 64.dp, start = 16.dp, end = 16.dp).widthIn(max = 520.dp), RoundedCornerShape(28.dp), strong = true) {
             Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val target = StickerEdit.target
+                val album = target?.startsWith("album:") == true
+                val n = when {
+                    target == null -> 0
+                    album -> store.countInGroup(target)
+                    else -> store.count(target)
+                }
                 Icon(Icons.Rounded.EmojiEmotions, null, tint = Ink.accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Editing stickers", color = Ink.onGlass, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Stickers", color = Ink.onGlass, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(
-                        StickerEdit.targetName?.let { "Adding to $it" } ?: "Tap a sticker to change it",
+                        StickerEdit.targetName?.let { "$it · $n here" } ?: "Tap a sticker to change it",
                         color = Ink.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                val target = StickerEdit.target
-                Box(
-                    Modifier.clip(CircleShape).background(Ink.accent.copy(alpha = 0.16f))
-                        .clickable {
-                            if (target != null) addSticker(target, StickerEdit.targetName, scope, overlays, nav)
-                            else overlays.toast("Open an album's menu, or hold an album card, to choose where")
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Add, null, tint = Ink.accent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add", color = Ink.accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                BarButton(Icons.Rounded.Add, "Add") {
+                    if (target != null) addSticker(target, StickerEdit.targetName, scope, overlays, nav)
+                    else overlays.toast("Open an album, or hold an album card, to choose where")
+                }
+                BarButton(Icons.Rounded.RestartAlt, "Reset", enabled = n > 0) {
+                    if (target != null) {
+                        if (album) store.resetGroup(target) else store.resetSurface(target)
+                        StickerEdit.selected = null
                     }
                 }
-                Spacer(Modifier.width(6.dp))
+                BarButton(Icons.Rounded.Delete, "Remove", enabled = n > 0, danger = true) {
+                    if (target != null) scope.launch {
+                        if (overlays.confirm("Remove the stickers here?", "They stay in your sticker library.", "Remove")) {
+                            if (album) store.clearGroup(target) else store.clearSurface(target)
+                            StickerEdit.selected = null
+                        }
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
                 Box(
                     Modifier.clip(CircleShape).background(Ink.accent)
                         .clickable { StickerEdit.stop() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -683,6 +660,22 @@ fun StickerEditBar(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BarButton(icon: ImageVector, label: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+    val tint = when {
+        !enabled -> Ink.muted.copy(alpha = 0.5f)
+        danger -> Danger
+        else -> Ink.accent
+    }
+    Column(
+        Modifier.width(56.dp).clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
+        FitLabel(label, if (enabled) Ink.onGlass else Ink.muted)
     }
 }
 
@@ -718,5 +711,5 @@ suspend fun addStickersToWhatsApp(context: android.content.Context, overlays: Ov
 fun stickerMenuSubtitle(surface: String): String {
     val store = app.stickers
     val n = if (surface.startsWith("album:")) store.countInGroup(surface) else store.count(surface)
-    return if (n == 0) "Cut-out stickers you can place anywhere" else "$n here · add, edit, reset"
+    return if (n == 0) "Add cut-out stickers here" else "$n here · move, add or change them"
 }

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -196,6 +197,9 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
 
     // Regions of each photo inside a multi-photo picture, for "main subject only".
     var regions by remember { mutableStateOf<List<IntArray>>(emptyList()) }
+    // "Tap to keep": spots the person tapped; only shapes joined to them stay.
+    var focus by remember { mutableStateOf<List<IntArray>>(emptyList()) }
+    var tapKeep by remember { mutableStateOf(false) }
 
     // Open the photos (or the saved sticker), then find the subjects.
     LaunchedEffect(route) {
@@ -218,6 +222,11 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                 project.sliders["feather"]?.let { feather = it }
                 project.sliders["outline"]?.let { outlineUnits = it }
                 project.sliders["outlineChoice"]?.let { outlineChoice = it.roundToInt().coerceIn(0, outlineChoices.lastIndex) }
+                focus = (0 until 64).mapNotNull { i ->
+                    val fx = project.sliders["f${i}x"] ?: return@mapNotNull null
+                    val fy = project.sliders["f${i}y"] ?: return@mapNotNull null
+                    intArrayOf(fx.roundToInt(), fy.roundToInt())
+                }
             } else {
                 // Made before stickers could be edited: start from the sticker
                 // itself, its see-through parts as the cut-out.
@@ -293,21 +302,23 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
 
     // Redraw the sticker whenever a slider or the brush changes. Older runs
     // are dropped as soon as a newer one starts.
-    LaunchedEffect(work, conf, threshold, keepLargest, grow, feather, outlineUnits, outlineChoice, version, accent, regions) {
+    LaunchedEffect(work, conf, threshold, keepLargest, grow, feather, outlineUnits, outlineChoice, version, accent, regions, focus) {
         val wk = work ?: return@LaunchedEffect
         val c = conf ?: return@LaunchedEffect
         val p = params(wk)
         val strokes = paint.copyOf()
         val parts = regions
+        val spots = focus
         val bmp = withContext(Dispatchers.Default) {
             mutex.withLock {
-                val key = listOf(p.threshold, p.keepLargest, p.grow, parts.size)
+                val key = listOf(p.threshold, p.keepLargest, p.grow, parts.size, spots.joinToString(";") { "${it[0]},${it[1]}" })
                 val s1 = (cache[1] as? FloatArray)?.takeIf { cache[0] == key } ?: run {
                     var a = Cutout.baseAlpha(c, p.threshold)
                     ensureActive()
                     if (p.keepLargest) Cutout.keepLargestIn(a, wk.w, wk.h, parts)
                     ensureActive()
                     if (p.grow != 0) a = Cutout.spread(a, wk.w, wk.h, kotlin.math.abs(p.grow), p.grow > 0)
+                    if (spots.isNotEmpty()) Cutout.keepAt(a, wk.w, wk.h, spots, max(wk.w, wk.h) / 25)
                     cache[0] = key; cache[1] = a
                     a
                 }
@@ -343,7 +354,7 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                 val parts = regions
                 val result = withContext(Dispatchers.Default) {
                     mutex.withLock {
-                        val a = Cutout.alpha(c, strokes, wk.w, wk.h, p, parts)
+                        val a = Cutout.alpha(c, strokes, wk.w, wk.h, p, parts, focus)
                         val out = IntArray(wk.pw * wk.ph)
                         Cutout.compose(wk.pixels, wk.w, wk.h, a, p, out)
                         val b = Cutout.bounds(out, wk.pw, wk.ph, 6) ?: return@withLock null
@@ -375,7 +386,8 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                             wk.bitmap,
                             ByteArray(c.size) { (c[it] * 255f).roundToInt().coerceIn(0, 255).toByte() },
                             strokes, ai, p,
-                            mapOf("grow" to grow, "feather" to feather, "outline" to outlineUnits, "outlineChoice" to outlineChoice.toFloat()),
+                            mapOf("grow" to grow, "feather" to feather, "outline" to outlineUnits, "outlineChoice" to outlineChoice.toFloat()) +
+                                focus.take(64).flatMapIndexed { i, f -> listOf("f${i}x" to f[0].toFloat(), "f${i}y" to f[1].toFloat()) },
                             parts,
                         ),
                     )
@@ -421,11 +433,13 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                     .padding(top = 64.dp, bottom = 230.dp, start = 12.dp, end = 12.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .onSizeChanged { box = it }
-                    .pointerInput(tool, brushMode, work, brushSize) {
+                    .pointerInput(tool, brushMode, work, brushSize, tapKeep) {
                         val wk = work ?: return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             val painting = tool == "brush" && brushMode != 0
+                            val picking = tool == "cut" && tapKeep
+                            var moved = false
                             var stroke = false
                             var twoFingers = false
                             var last = down.position
@@ -457,6 +471,13 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                                 if (pressed.isEmpty()) {
                                     // A tap with the brush leaves one dab.
                                     if (painting && !stroke && !twoFingers) { pushUndo(); stamp(last, last) }
+                                    // A tap in "Tap to keep" marks a part to keep.
+                                    if (picking && !moved && !twoFingers) {
+                                        val at = toImage(last)
+                                        if (at.x >= 0f && at.y >= 0f && at.x < wk.w && at.y < wk.h) {
+                                            focus = focus + intArrayOf(at.x.roundToInt(), at.y.roundToInt())
+                                        }
+                                    }
                                     break
                                 }
                                 if (pressed.size >= 2) {
@@ -476,6 +497,7 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                                 if (twoFingers) continue
                                 val ch = pressed.first()
                                 val delta = ch.positionChange()
+                                if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
                                 if (painting) {
                                     if (!stroke) { pushUndo(); stroke = true }
                                     stamp(last, ch.position)
@@ -521,6 +543,23 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                         },
                         contentScale = ContentScale.Fit,
                     )
+                }
+                // The spots tapped in "Tap to keep".
+                val wkm = work
+                if (tool == "cut" && focus.isNotEmpty() && wkm != null && box.width > 0) {
+                    val s0 = min(box.width.toFloat() / wkm.pw, box.height.toFloat() / wkm.ph)
+                    val left = (box.width - wkm.pw * s0) / 2f
+                    val topY = (box.height - wkm.ph * s0) / 2f
+                    val c = Offset(box.width / 2f, box.height / 2f)
+                    val dot = accent
+                    Canvas(Modifier.fillMaxSize()) {
+                        for (f in focus) {
+                            val q = Offset(left + (f[0] + Cutout.PAD) * s0, topY + (f[1] + Cutout.PAD) * s0)
+                            val at = c + (q - c) * zoom + pan
+                            drawCircle(Color.White, 9.dp.toPx(), at)
+                            drawCircle(dot, 6.dp.toPx(), at)
+                        }
+                    }
                 }
                 cursor?.let { at ->
                     val wk = work
@@ -590,7 +629,7 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                 RoundedCornerShape(28.dp), strong = true,
             ) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                    Box(Modifier.fillMaxWidth().height(126.dp)) {
+                    Box(Modifier.fillMaxWidth().height(160.dp)) {
                         AnimatedContent(tool, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tool") { t ->
                             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                                 when (t) {
@@ -607,6 +646,15 @@ fun StickerMakerScreen(route: Route.StickerMaker) {
                                             }
                                             Switch(keepLargest, { keepLargest = it })
                                         }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            ModeChip(Icons.Rounded.TouchApp, "Tap to keep", tapKeep) { tapKeep = !tapKeep }
+                                            if (focus.isNotEmpty()) ModeChip(Icons.AutoMirrored.Rounded.Undo, "Undo tap", false) { focus = focus.dropLast(1) }
+                                            if (focus.isNotEmpty()) ModeChip(Icons.Rounded.CleaningServices, "Clear", false) { focus = emptyList() }
+                                        }
+                                        if (tapKeep) Text(
+                                            if (focus.isEmpty()) "Tap the part you want. Everything not joined to it goes." else "${focus.size} part${if (focus.size == 1) "" else "s"} kept · tap more to add",
+                                            color = Ink.muted, fontSize = 11.5.sp,
+                                        )
                                     }
                                     "brush" -> {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

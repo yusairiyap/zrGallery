@@ -46,6 +46,20 @@ class StickerTest {
     }
 
     @Test
+    fun keepAtKeepsOnlyTheTappedShape() {
+        val w = 40; val h = 20
+        val a = square(w, h, 2, 2, 10, 15)
+        square(w, h, 25, 2, 35, 15, a)
+        Cutout.keepAt(a, w, h, listOf(intArrayOf(30, 8)), 3)
+        assertEquals(0f, a[5 * w + 5], 0f)
+        assertEquals(1f, a[8 * w + 30], 0f)
+        // A tap just beside a shape snaps onto it.
+        val b = square(w, h, 2, 2, 10, 15)
+        Cutout.keepAt(b, w, h, listOf(intArrayOf(12, 8)), 3)
+        assertEquals(1f, b[5 * w + 5], 0f)
+    }
+
+    @Test
     fun blurKeepsAPlainMaskPlain() {
         val a = FloatArray(30 * 30) { 1f }
         val b = Cutout.blur(a, 30, 30, 3)

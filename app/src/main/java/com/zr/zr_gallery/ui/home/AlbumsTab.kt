@@ -170,8 +170,8 @@ fun AlbumsTab() {
             }
             if (settings.backgroundFor(a.id) != null) add(SheetAction(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(a.id, null) })
             val cardSurface = "card:${a.id}"
-            add(SheetAction(Icons.Rounded.EmojiEmotions, "Stickers…", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle(cardSurface)) {
-                com.zr.zr_gallery.ui.sticker.stickerSheet(cardSurface, "${a.name} card", scope, overlays, nav)
+            add(SheetAction(Icons.Rounded.EmojiEmotions, "Sticker", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle(cardSurface)) {
+                com.zr.zr_gallery.ui.sticker.StickerEdit.start(cardSurface, "${a.name} card")
             })
             add(SheetAction(Icons.Rounded.VisibilityOff, "Hide from list", "Show it again any time from Settings") {
                 settings.setListHidden(a.id, true)
@@ -181,6 +181,11 @@ fun AlbumsTab() {
             if (cid == null) add(SheetAction(Icons.Rounded.Lock, "Move folder to vault", "Hidden here until unlocked") {
                 settings.setAlbumHidden(a.id, true)
                 overlays.toast("${a.name} moved to vault")
+            })
+            if (cid == null) add(SheetAction(Icons.Rounded.Delete, "Delete folder", "Moves its ${a.items(lib, settings).size} items to the phone's trash", danger = true) {
+                scope.launch {
+                    if (com.zr.zr_gallery.ui.common.deleteFolder(overlays, a.name, a.items(lib, settings)) && selectedId == a.id) selectedId = null
+                }
             })
             if (cid != null) add(SheetAction(Icons.Rounded.Delete, "Delete album", danger = true) {
                 scope.launch {
@@ -235,7 +240,7 @@ fun AlbumsTab() {
             LazyVerticalGrid(
                 GridCells.Fixed(columns),
                 Modifier.fillMaxSize().alpha(peekAlpha)
-                    .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setAlbumColumns(it) }, { pinching = it })
+                    .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { if (!com.zr.zr_gallery.ui.sticker.StickerEdit.editing) settings.setAlbumColumns(it) }, { pinching = it && !com.zr.zr_gallery.ui.sticker.StickerEdit.editing })
                     .softScrollEdges(state, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
                 state,
                 PaddingValues(start = (settings.albumGap + 2).dp, end = (settings.albumGap + 2).dp),
@@ -253,8 +258,8 @@ fun AlbumsTab() {
                             overlays.menu(sortAnchor.rect, albumSortEntries(settings) + MenuEntry.Divider + itemSortEntries(settings) + MenuEntry.Divider +
                                 MenuEntry.Item(Icons.Rounded.FolderOpen, "Show Folders group", checked = settings.showFolders) { settings.setShowFolders(!settings.showFolders) } +
                                 MenuEntry.Divider +
-                                MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Stickers on this page…", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle("tab:albums")) {
-                                    overlays.menu(sortAnchor.rect, com.zr.zr_gallery.ui.sticker.stickerMenu("tab:albums", "Albums page", scope, overlays, nav))
+                                MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Sticker", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle("tab:albums")) {
+                                    com.zr.zr_gallery.ui.sticker.StickerEdit.start("tab:albums", "Albums page")
                                 })
                         }, Modifier.anchor(sortAnchor))
                         val dark = LocalDark.current

@@ -89,7 +89,7 @@ fun SmartTab() {
         LazyVerticalGrid(
             GridCells.Fixed(columns),
             Modifier.fillMaxSize().alpha(peekAlpha)
-                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { settings.setSmartColumns(it) }, { pinching = it })
+                .pinchColumns(columns, 1, maxAlbumColumns(widthDp, false), { if (!com.zr.zr_gallery.ui.sticker.StickerEdit.editing) settings.setSmartColumns(it) }, { pinching = it && !com.zr.zr_gallery.ui.sticker.StickerEdit.editing })
                 .softScrollEdges(gridState, com.zr.zr_gallery.ui.common.statusTop() + 56.dp, com.zr.zr_gallery.ui.common.navClearance()),
             gridState,
             contentPadding = PaddingValues(start = (settings.albumGap + 2).dp, end = (settings.albumGap + 2).dp),
