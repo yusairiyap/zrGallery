@@ -131,6 +131,21 @@ fun CollageNode.removeAt(path: NodePath): CollageNode? {
     return replace(parentPath, sibling)
 }
 
+/**
+ * Swaps the two sides of the split at [path]: what was left (or above)
+ * moves right (or below) and the other way round. The line stays put.
+ */
+fun CollageNode.swapSides(path: NodePath): CollageNode {
+    val s = at(path) as? CollageNode.Split ?: return this
+    return replace(path, s.copy(first = s.second, second = s.first))
+}
+
+/** Turns one split: side by side becomes one above the other. */
+fun CollageNode.turnSplit(path: NodePath): CollageNode {
+    val s = at(path) as? CollageNode.Split ?: return this
+    return replace(path, s.copy(axis = s.axis.other))
+}
+
 /** Swaps the photos in two tiles. */
 fun CollageNode.swap(a: NodePath, b: NodePath): CollageNode {
     val la = at(a) as? CollageNode.Leaf ?: return this
@@ -203,6 +218,15 @@ data class CollageStyle(
     }
 }
 
+/**
+ * How a photo sits in its tile. [zoom] 1 just covers the tile; below 1
+ * shows more of the photo, down to all of it. [x] and [y] move the photo
+ * from the middle, as a share of its shown width and height.
+ */
+data class TileCrop(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f) {
+    val isDefault: Boolean get() = kotlin.math.abs(zoom - 1f) < 0.005f && kotlin.math.abs(x) < 0.001f && kotlin.math.abs(y) < 0.001f
+}
+
 /** A saved collage that can be opened again. */
 data class CollagePreset(
     val id: String,
@@ -211,6 +235,8 @@ data class CollagePreset(
     val style: CollageStyle,
     val createdAt: Long,
     val folderId: String? = null,
+    /** Tile slot ("assetId#n") to how its photo is zoomed and moved. */
+    val crops: Map<String, TileCrop> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -219,6 +245,13 @@ data class CollagePreset(
         .put("style", style.toJson())
         .put("createdAt", createdAt)
         .apply { if (folderId != null) put("folder", folderId) }
+        .apply {
+            if (crops.isNotEmpty()) {
+                val j = JSONObject()
+                for ((slot, c) in crops) j.put(slot, org.json.JSONArray().put(c.zoom.toDouble()).put(c.x.toDouble()).put(c.y.toDouble()))
+                put("crops", j)
+            }
+        }
 
     companion object {
         fun create(name: String, root: CollageNode, style: CollageStyle) = CollagePreset(
@@ -236,6 +269,12 @@ data class CollagePreset(
             style = CollageStyle.fromJson(j.getJSONObject("style")),
             createdAt = j.getLong("createdAt"),
             folderId = if (j.has("folder") && !j.isNull("folder")) j.getString("folder") else null,
+            crops = j.optJSONObject("crops")?.let { c ->
+                c.keys().asSequence().mapNotNull { slot ->
+                    val a = c.optJSONArray(slot) ?: return@mapNotNull null
+                    slot to TileCrop(a.optDouble(0, 1.0).toFloat(), a.optDouble(1, 0.0).toFloat(), a.optDouble(2, 0.0).toFloat())
+                }.toMap()
+            } ?: emptyMap(),
         )
     }
 }

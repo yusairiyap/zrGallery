@@ -237,7 +237,7 @@ private fun PresetCard(preset: CollagePreset, overlays: Overlays, scope: Corouti
                 CollageCanvas(
                     preset.root,
                     preset.style.copy(gap = preset.style.gap / 2, radius = preset.style.radius / 2),
-                    Modifier.fillMaxSize(), interactive = false,
+                    Modifier.fillMaxSize(), interactive = false, previewCrops = preset.crops,
                 )
             }
             Text(

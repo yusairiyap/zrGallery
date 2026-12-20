@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 
 package com.zr.zr_gallery.ui.collage
 
@@ -111,7 +111,11 @@ import com.zr.zr_gallery.ui.nav.LocalNav
 import com.zr.zr_gallery.ui.nav.Route
 import com.zr.zr_gallery.ui.theme.Ink
 import com.zr.zr_gallery.ui.theme.LocalDark
-import com.zr.zr_gallery.ui.viewer.ZoomState
+import com.zr.zr_gallery.model.replace
+import com.zr.zr_gallery.model.swapSides
+import com.zr.zr_gallery.model.turnSplit
+import com.zr.zr_gallery.model.withRatio
+import com.zr.zr_gallery.model.at
 import com.zr.zr_gallery.ui.viewer.findActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,8 +148,17 @@ fun CollageScreen(route: Route.Collage) {
     var presetId by remember { mutableStateOf(preset?.id) }
     var name by remember { mutableStateOf(preset?.name ?: "New collage") }
     val folderId = remember { preset?.folderId }
-    val zooms = remember { mutableStateMapOf<String, ZoomState>() }
+    // How each tile shows its photo (moved and zoomed), saved with the collage.
+    val zooms = remember {
+        mutableStateMapOf<String, CropState>().apply { preset?.crops?.forEach { (slot, c) -> put(slot, CropState(c)) } }
+    }
+    fun savedCrops(): Map<String, com.zr.zr_gallery.model.TileCrop> =
+        zooms.mapValues { it.value.crop }.filterValues { !it.isDefault }
     var bars by remember { mutableStateOf(true) }
+    // The line whose swap menu is open, with where it is on screen.
+    var lineMenu by remember { mutableStateOf<Pair<com.zr.zr_gallery.model.NodePath, androidx.compose.ui.geometry.Offset>?>(null) }
+    // The last menu shown, kept while it animates closed.
+    val lastMenu = remember { arrayOfNulls<Pair<com.zr.zr_gallery.model.NodePath, androidx.compose.ui.geometry.Offset>>(1) }
     var poke by remember { mutableIntStateOf(0) }
     val accent = MaterialTheme.colorScheme.primaryContainer
     val dark = LocalDark.current
@@ -185,6 +198,15 @@ fun CollageScreen(route: Route.Collage) {
         })
     }
 
+    fun replacePhoto(path: com.zr.zr_gallery.model.NodePath) {
+        nav.push(Route.Picker("Replace photo", listOf(AlbumSource.recent(), AlbumSource.photos(), AlbumSource.videos(), AlbumSource.favorites())) { picked ->
+            val new = picked.firstOrNull() ?: return@Picker
+            val cur = root ?: return@Picker
+            unmuted = null; controls = null
+            root = cur.replace(path, CollageNode.Leaf(new.key))
+        })
+    }
+
     fun canvasColor(): Color? = when (style.background) {
         1 -> Color.Black
         2 -> Color.White
@@ -194,8 +216,8 @@ fun CollageScreen(route: Route.Collage) {
 
     fun store(newName: String, asNew: Boolean) {
         val r = root ?: return
-        val saved = if (asNew || presetId == null) CollagePreset.create(newName, r, style).copy(folderId = folderId)
-        else CollagePreset(presetId!!, newName, r, style, System.currentTimeMillis(), folderId)
+        val saved = if (asNew || presetId == null) CollagePreset.create(newName, r, style).copy(folderId = folderId, crops = savedCrops())
+        else CollagePreset(presetId!!, newName, r, style, System.currentTimeMillis(), folderId, savedCrops())
         settings.saveCollage(saved)
         presetId = saved.id; name = saved.name
         overlays.toast("Saved \"${saved.name}\"")
@@ -336,7 +358,7 @@ fun CollageScreen(route: Route.Collage) {
                     SideEffect { canvasDp = measured }
                     CollageCanvas(
                         r, style, Modifier.fillMaxSize(),
-                        interactive = true, editing = editing, zooms = zooms,
+                        interactive = true, editing = editing, crops = zooms,
                         unmuted = unmuted, controlsFor = controls,
                         onChange = { root = it },
                         onRemove = { path ->
@@ -356,6 +378,7 @@ fun CollageScreen(route: Route.Collage) {
                             }
                         },
                         onMuteTap = { slot -> unmuted = if (unmuted == slot) null else slot },
+                        onLineTap = { path, at -> lineMenu = path to at },
                     )
                 }
             }
@@ -406,6 +429,37 @@ fun CollageScreen(route: Route.Collage) {
                     { Tool(if (editing) Icons.Rounded.Check else Icons.Rounded.Edit, if (editing) "Done" else "Edit", active = editing) { editing = !editing } },
                 ), Modifier.padding(6.dp))
             }
+        }
+        // The frosted swap menu for a tapped line, over the collage. It pops
+        // out of the line and shrinks back when closed.
+        if (lineMenu != null) lastMenu[0] = lineMenu
+        val menu = lastMenu[0]
+        val cur = root
+        if (lineMenu != null) androidx.activity.compose.BackHandler { lineMenu = null }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = lineMenu != null && cur != null,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+        ) {
+            if (menu != null && cur != null) DividerMenu(
+                menu.first, cur, menu.second,
+                onDismiss = { lineMenu = null },
+                onSwap = { root = cur.swapSides(menu.first) },
+                onEven = { root = cur.withRatio(menu.first, 0.5f) },
+                onTurn = { root = cur.turnSplit(menu.first); lineMenu = null },
+                onReplace = { side ->
+                    lineMenu = null
+                    val leafPath = menu.first + side
+                    if (cur.at(leafPath) is CollageNode.Leaf) replacePhoto(leafPath)
+                },
+                panelModifier = Modifier.animateEnterExit(
+                    enter = androidx.compose.animation.scaleIn(
+                        androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                        initialScale = 0.6f,
+                    ),
+                    exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(160), targetScale = 0.8f),
+                ),
+            )
         }
         }
     }

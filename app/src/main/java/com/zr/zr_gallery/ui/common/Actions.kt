@@ -76,6 +76,27 @@ suspend fun deleteFiles(o: Overlays, items: List<MediaItem>): List<String> {
     return gone
 }
 
+/**
+ * Deletes a whole phone folder: every photo and video in it goes to the
+ * phone's trash. Asks first, then Android asks too. True when anything went.
+ */
+suspend fun deleteFolder(o: Overlays, name: String, items: List<MediaItem>): Boolean {
+    if (items.isEmpty()) {
+        o.toast("$name has nothing to delete")
+        return false
+    }
+    val ok = o.confirm(
+        "Delete the folder \"$name\"?",
+        "All ${items.size} photos and videos in it go to your phone's trash, where you can restore them for about 30 days. Android will ask you to allow it.",
+        "Delete folder",
+    )
+    if (!ok) return false
+    val gone = app.files.delete(items)
+    app.repo.refresh(300)
+    o.toast(if (gone.isEmpty()) "Nothing was deleted" else "Deleted ${gone.size} from $name")
+    return gone.isNotEmpty()
+}
+
 /** Picks one of the user's own albums, or makes a new one. Returns its id. */
 suspend fun pickCustomAlbum(o: Overlays, title: String, exclude: String? = null): String? {
     val s = app.settings

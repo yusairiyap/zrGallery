@@ -21,6 +21,8 @@ fun Modifier.pinchColumns(columns: Int, min: Int, max: Int, onColumns: (Int) -> 
     val cols by rememberUpdatedState(columns)
     val change by rememberUpdatedState(onColumns)
     val pinching by rememberUpdatedState(onPinching)
+    // In sticker edit mode a pinch resizes the sticker, not the grid.
+    if (com.zr.zr_gallery.ui.sticker.StickerEdit.editing) return@composed this
     pointerInput(min, max) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

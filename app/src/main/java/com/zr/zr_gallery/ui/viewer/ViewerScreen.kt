@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -257,7 +258,9 @@ fun ViewerScreen(route: Route.Viewer) {
                                 overlays.toast(if (added == 0) "Already in $name" else "Added to $name")
                             }
                         })
-                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Start a collage") { nav.push(Route.Collage(ids = listOf(current.key))) })
+                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Create…", if (current.isVideo) "Collage" else "Collage or sticker") {
+                            com.zr.zr_gallery.ui.sticker.createFrom(listOf(current), scope, overlays, nav)
+                        })
                         add(MenuEntry.Divider)
                         val folderId = if (source?.isFolder == true) source.id else null
                         add(MenuEntry.Item(Icons.Outlined.DriveFileMove, "Move to folder") {

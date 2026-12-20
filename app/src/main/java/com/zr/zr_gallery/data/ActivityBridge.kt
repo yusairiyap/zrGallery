@@ -26,6 +26,8 @@ object ActivityBridge {
     private var docResult: CompletableDeferred<Uri?>? = null
     private var permission: ActivityResultLauncher<String>? = null
     private var permissionResult: CompletableDeferred<Boolean>? = null
+    private var forResult: ActivityResultLauncher<android.content.Intent>? = null
+    private var forResultDone: CompletableDeferred<androidx.activity.result.ActivityResult?>? = null
 
     /** Call from onCreate, before the activity starts. */
     fun attach(a: FragmentActivity) {
@@ -42,6 +44,22 @@ object ActivityBridge {
         permission = a.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             permissionResult?.complete(it)
         }
+        forResult = a.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            forResultDone?.complete(it)
+        }
+    }
+
+    /** Opens another app's screen and waits for its answer. Null if it couldn't open. */
+    suspend fun startForResult(intent: android.content.Intent): androidx.activity.result.ActivityResult? {
+        val launcher = forResult ?: return null
+        val d = CompletableDeferred<androidx.activity.result.ActivityResult?>()
+        forResultDone = d
+        return try {
+            launcher.launch(intent)
+            d.await()
+        } catch (_: android.content.ActivityNotFoundException) {
+            null
+        }
     }
 
     fun detach(a: FragmentActivity) {
@@ -50,6 +68,7 @@ object ActivityBridge {
             senderResult?.complete(false)
             docResult?.complete(null)
             permissionResult?.complete(false)
+            forResultDone?.complete(null)
         }
     }
 

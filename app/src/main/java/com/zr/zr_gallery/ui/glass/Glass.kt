@@ -58,8 +58,12 @@ fun rememberScreenHaze(): HazeState {
     val entry = com.zr.zr_gallery.ui.nav.LocalEntry.current
     androidx.compose.runtime.DisposableEffect(entry, state) {
         val key = entry?.key
-        if (key != null) ScreenHaze.states[key] = state
-        onDispose { if (key != null && ScreenHaze.states[key] === state) ScreenHaze.states.remove(key) }
+        // A screen shown inside another (an album beside the list on a
+        // tablet) keeps the outer screen's source. Taking it over would leave
+        // the outer screen with no blur for its menus once the inner one goes.
+        val mine = key != null && ScreenHaze.states[key] == null
+        if (mine) ScreenHaze.states[key!!] = state
+        onDispose { if (mine && ScreenHaze.states[key] === state) ScreenHaze.states.remove(key) }
     }
     return state
 }
