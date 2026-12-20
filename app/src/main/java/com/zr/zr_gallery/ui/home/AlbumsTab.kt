@@ -48,6 +48,9 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -166,6 +169,16 @@ fun AlbumsTab() {
                 ) { settings.setInMyAlbums(a.id, !inMine) })
             }
             if (settings.backgroundFor(a.id) != null) add(SheetAction(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(a.id, null) })
+            val cardSurface = "card:${a.id}"
+            add(SheetAction(Icons.Rounded.EmojiEmotions, "Add sticker to card", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle(cardSurface)) {
+                com.zr.zr_gallery.ui.sticker.addSticker(cardSurface, "${a.name} card", scope, overlays, nav)
+            })
+            if (app.stickers.count(cardSurface) > 0) {
+                add(SheetAction(Icons.Rounded.Edit, "Edit card stickers", "Move, resize, flip or replace") {
+                    com.zr.zr_gallery.ui.sticker.StickerEdit.start(cardSurface, "${a.name} card")
+                })
+                add(SheetAction(Icons.Rounded.RestartAlt, "Reset card stickers", "Back to the middle at the starting size") { app.stickers.resetSurface(cardSurface) })
+            }
             add(SheetAction(Icons.Rounded.VisibilityOff, "Hide from list", "Show it again any time from Settings") {
                 settings.setListHidden(a.id, true)
                 if (selectedId == a.id) selectedId = null
@@ -244,7 +257,11 @@ fun AlbumsTab() {
                     ) {
                         GlassIconButton(Icons.Rounded.Sort, "Sort", {
                             overlays.menu(sortAnchor.rect, albumSortEntries(settings) + MenuEntry.Divider + itemSortEntries(settings) + MenuEntry.Divider +
-                                MenuEntry.Item(Icons.Rounded.FolderOpen, "Show Folders group", checked = settings.showFolders) { settings.setShowFolders(!settings.showFolders) })
+                                MenuEntry.Item(Icons.Rounded.FolderOpen, "Show Folders group", checked = settings.showFolders) { settings.setShowFolders(!settings.showFolders) } +
+                                MenuEntry.Divider +
+                                MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Add sticker to this page", com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle("tab:albums")) {
+                                    com.zr.zr_gallery.ui.sticker.addSticker("tab:albums", "Albums page", scope, overlays, nav)
+                                })
                         }, Modifier.anchor(sortAnchor))
                         val dark = LocalDark.current
                         val themeAnchor = rememberAnchor()
@@ -262,7 +279,7 @@ fun AlbumsTab() {
                     }
                 }
                 items(mine, key = { it.id }) { a ->
-                    ReorderableItem(reorder, a.id) { dragging ->
+                    ReorderableItem(reorder, a.id, modifier = Modifier.zIndex(if (app.stickers.count("card:${a.id}") > 0) 1f else 0f)) { dragging ->
                         AlbumCard(
                             a,
                             Modifier.aspectRatio(0.82f),
@@ -291,7 +308,7 @@ fun AlbumsTab() {
                     items(columns * 2) { Shimmer(Modifier.aspectRatio(0.82f).clip(RoundedCornerShape(24.dp))) }
                 }
                 items(folders, key = { it.id }) { a ->
-                    ReorderableItem(reorder, a.id) { dragging ->
+                    ReorderableItem(reorder, a.id, modifier = Modifier.zIndex(if (app.stickers.count("card:${a.id}") > 0) 1f else 0f)) { dragging ->
                         AlbumCard(
                             a,
                             Modifier.aspectRatio(0.82f),
@@ -312,6 +329,8 @@ fun AlbumsTab() {
                     Box(Modifier.fillMaxWidth().height(navClearance() + 40.dp).holdToPeek(setPeek))
                 }
             }
+            // Stickers stuck on the Albums page itself.
+            com.zr.zr_gallery.ui.sticker.StickerLayer("tab:albums", Modifier.fillMaxSize(), "Albums page")
         }
     }
 

@@ -44,6 +44,8 @@ class ZrApp : Application(), ImageLoaderFactory {
         private set
     lateinit var backup: Backup
         private set
+    lateinit var stickers: com.zr.zr_gallery.data.StickerStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -53,6 +55,7 @@ class ZrApp : Application(), ImageLoaderFactory {
         files = FileOps(this, repo)
         ownFolders = OwnFolders(this, files, settings)
         backup = Backup(this, settings)
+        stickers = com.zr.zr_gallery.data.StickerStore(this)
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

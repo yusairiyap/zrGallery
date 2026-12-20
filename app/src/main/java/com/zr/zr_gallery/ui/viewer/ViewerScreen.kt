@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -258,6 +259,9 @@ fun ViewerScreen(route: Route.Viewer) {
                             }
                         })
                         add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Start a collage") { nav.push(Route.Collage(ids = listOf(current.key))) })
+                        if (!current.isVideo) add(MenuEntry.Item(Icons.Rounded.ContentCut, "Make sticker", "Cut out the subject as a transparent PNG") {
+                            nav.push(Route.StickerMaker(current))
+                        })
                         add(MenuEntry.Divider)
                         val folderId = if (source?.isFolder == true) source.id else null
                         add(MenuEntry.Item(Icons.Outlined.DriveFileMove, "Move to folder") {

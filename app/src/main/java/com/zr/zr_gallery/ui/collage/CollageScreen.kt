@@ -111,7 +111,7 @@ import com.zr.zr_gallery.ui.nav.LocalNav
 import com.zr.zr_gallery.ui.nav.Route
 import com.zr.zr_gallery.ui.theme.Ink
 import com.zr.zr_gallery.ui.theme.LocalDark
-import com.zr.zr_gallery.ui.viewer.ZoomState
+import com.zr.zr_gallery.model.replace
 import com.zr.zr_gallery.ui.viewer.findActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,7 +144,12 @@ fun CollageScreen(route: Route.Collage) {
     var presetId by remember { mutableStateOf(preset?.id) }
     var name by remember { mutableStateOf(preset?.name ?: "New collage") }
     val folderId = remember { preset?.folderId }
-    val zooms = remember { mutableStateMapOf<String, ZoomState>() }
+    // How each tile shows its photo (moved and zoomed), saved with the collage.
+    val zooms = remember {
+        mutableStateMapOf<String, CropState>().apply { preset?.crops?.forEach { (slot, c) -> put(slot, CropState(c)) } }
+    }
+    fun savedCrops(): Map<String, com.zr.zr_gallery.model.TileCrop> =
+        zooms.mapValues { it.value.crop }.filterValues { !it.isDefault }
     var bars by remember { mutableStateOf(true) }
     var poke by remember { mutableIntStateOf(0) }
     val accent = MaterialTheme.colorScheme.primaryContainer
@@ -194,8 +199,8 @@ fun CollageScreen(route: Route.Collage) {
 
     fun store(newName: String, asNew: Boolean) {
         val r = root ?: return
-        val saved = if (asNew || presetId == null) CollagePreset.create(newName, r, style).copy(folderId = folderId)
-        else CollagePreset(presetId!!, newName, r, style, System.currentTimeMillis(), folderId)
+        val saved = if (asNew || presetId == null) CollagePreset.create(newName, r, style).copy(folderId = folderId, crops = savedCrops())
+        else CollagePreset(presetId!!, newName, r, style, System.currentTimeMillis(), folderId, savedCrops())
         settings.saveCollage(saved)
         presetId = saved.id; name = saved.name
         overlays.toast("Saved \"${saved.name}\"")
@@ -336,7 +341,7 @@ fun CollageScreen(route: Route.Collage) {
                     SideEffect { canvasDp = measured }
                     CollageCanvas(
                         r, style, Modifier.fillMaxSize(),
-                        interactive = true, editing = editing, zooms = zooms,
+                        interactive = true, editing = editing, crops = zooms,
                         unmuted = unmuted, controlsFor = controls,
                         onChange = { root = it },
                         onRemove = { path ->
@@ -356,6 +361,14 @@ fun CollageScreen(route: Route.Collage) {
                             }
                         },
                         onMuteTap = { slot -> unmuted = if (unmuted == slot) null else slot },
+                        onReplace = { path ->
+                            nav.push(Route.Picker("Replace photo", listOf(AlbumSource.recent(), AlbumSource.photos(), AlbumSource.videos(), AlbumSource.favorites())) { picked ->
+                                val new = picked.firstOrNull() ?: return@Picker
+                                val cur = root ?: return@Picker
+                                unmuted = null; controls = null
+                                root = cur.replace(path, CollageNode.Leaf(new.key))
+                            })
+                        },
                     )
                 }
             }

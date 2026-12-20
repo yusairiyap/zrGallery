@@ -63,6 +63,9 @@ sealed class Route {
     }
 
     data class SettingsPage(val category: String) : Route()
+
+    /** Cut the subject out of [item] and save it as a sticker. [onSaved] gets the new sticker's id. */
+    data class StickerMaker(val item: MediaItem, val onSaved: ((String) -> Unit)? = null) : Route()
 }
 
 class Entry(val route: Route, val key: String) {

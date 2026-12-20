@@ -131,6 +131,13 @@ import com.zr.zr_gallery.ui.theme.Ink
 import com.zr.zr_gallery.ui.theme.gridColumnsFor
 import kotlinx.coroutines.launch
 import com.zr.zr_gallery.ui.viewer.useAs
+import com.zr.zr_gallery.ui.sticker.StickerEdit
+import com.zr.zr_gallery.ui.sticker.StickerLayer
+import com.zr.zr_gallery.ui.sticker.addSticker
+import com.zr.zr_gallery.ui.sticker.stickerMenuSubtitle
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RestartAlt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -169,6 +176,15 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
     var pinching by remember { mutableStateOf(false) }
     val customId = source.customId
     val accent = MaterialTheme.colorScheme.primary
+    val stickers = app.stickers
+    val stickerSurface = "album:${source.id}"
+    val entry = com.zr.zr_gallery.ui.nav.LocalEntry.current
+    val onTop = embedded || nav.top.key == entry?.key
+    // In sticker edit mode, the Add button puts new stickers on the page that is showing.
+    androidx.compose.runtime.LaunchedEffect(StickerEdit.editing, onTop) {
+        if (StickerEdit.editing && onTop) StickerEdit.setTarget(stickerSurface, source.name)
+    }
+    val stickersInFront = stickers.inFront || StickerEdit.editing
 
     BackHandler(enabled = selecting || arranging) { selected.clear(); arranging = false }
 
@@ -225,6 +241,13 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
             })
         })
         if (background != null) add(MenuEntry.Item(Icons.Rounded.HideImage, "Remove background") { settings.setBackground(source.id, null) })
+        add(MenuEntry.Item(Icons.Rounded.EmojiEmotions, "Add sticker", stickerMenuSubtitle(stickerSurface)) {
+            addSticker(stickerSurface, source.name, scope, overlays, nav)
+        })
+        if (stickers.count(stickerSurface) > 0) {
+            add(MenuEntry.Item(Icons.Rounded.Edit, "Edit stickers", "Move, resize, flip or replace") { StickerEdit.start(stickerSurface, source.name) })
+            add(MenuEntry.Item(Icons.Rounded.RestartAlt, "Reset stickers here", "Back to the middle at the starting size") { stickers.resetSurface(stickerSurface) })
+        }
         if (!source.isSmart && !inVault && !custom) add(MenuEntry.Item(Icons.Rounded.Lock, "Move folder to vault") {
             settings.setAlbumHidden(source.id, true)
             if (!embedded) nav.pop()
@@ -240,8 +263,12 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
         background = {
             if (!embedded) AppBackdrop(Modifier.fillMaxSize())
             if (background != null) FolderBackground(background, Modifier.fillMaxSize(), full = settings.hqBackgrounds)
+            // Stickers behind the photos, on the background.
+            if (!stickersInFront) StickerLayer(stickerSurface, Modifier.fillMaxSize(), source.name)
         },
         bars = {
+            // Stickers over the photos, under the bars.
+            if (stickersInFront) StickerLayer(stickerSurface, Modifier.fillMaxSize(), source.name)
             // Top bar.
             Row(
                 Modifier.fillMaxWidth()
