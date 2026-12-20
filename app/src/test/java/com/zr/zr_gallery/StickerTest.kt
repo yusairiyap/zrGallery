@@ -60,6 +60,27 @@ class StickerTest {
     }
 
     @Test
+    fun pickFindsAShapeTheModelMissedByColour() {
+        val w = 40; val h = 30
+        val conf = FloatArray(w * h)
+        // The model saw only the left square.
+        for (y in 5..15) for (x in 3..12) conf[y * w + x] = 0.9f
+        // A grey animal on teal water, on the right.
+        val px = IntArray(w * h) { 0xFF2E8B88.toInt() }
+        for (y in 10..22) for (x in 24..34) px[y * w + x] = 0xFF808080.toInt()
+        val a = Cutout.pick(conf, px, w, h, listOf(intArrayOf(29, 16)), 4)!!
+        assertEquals(1f, a[16 * w + 29], 0f)
+        assertEquals(0f, a[8 * w + 6], 0f)
+        assertEquals(0f, a[2 * w + 20], 0f)
+        // A tap on the model's shape keeps that shape.
+        val b = Cutout.pick(conf, px, w, h, listOf(intArrayOf(6, 8)), 4)!!
+        assertEquals(1f, b[8 * w + 6], 0f)
+        assertEquals(0f, b[16 * w + 29], 0f)
+        // A tap on open water finds nothing.
+        assertEquals(null, Cutout.pick(conf, px, w, h, listOf(intArrayOf(20, 2)), 4))
+    }
+
+    @Test
     fun blurKeepsAPlainMaskPlain() {
         val a = FloatArray(30 * 30) { 1f }
         val b = Cutout.blur(a, 30, 30, 3)

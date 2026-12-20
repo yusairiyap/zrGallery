@@ -135,6 +135,88 @@ object Cutout {
         return a
     }
 
+    /**
+     * "Tap to keep" on the whole photo: each tap in [points] picks one shape.
+     * Where the cut-out model saw something under the tap (even faintly), the
+     * shape follows its confidence at a low bar; otherwise it grows out over
+     * pixels of a similar colour. Everything not picked goes. Returns null when
+     * no tap found a shape.
+     */
+    fun pick(conf: FloatArray, px: IntArray, w: Int, h: Int, points: List<IntArray>, reach: Int): FloatArray? {
+        val n = w * h
+        val out = FloatArray(n)
+        val low = 0.12f
+        var any = false
+        for (pt in points) {
+            val x0 = pt[0].coerceIn(0, w - 1)
+            val y0 = pt[1].coerceIn(0, h - 1)
+            var seed = -1
+            if (conf[y0 * w + x0] >= low) seed = y0 * w + x0
+            else {
+                var best = Int.MAX_VALUE
+                val r = reach / 2
+                for (y in max(0, y0 - r)..min(h - 1, y0 + r)) for (x in max(0, x0 - r)..min(w - 1, x0 + r)) {
+                    if (conf[y * w + x] < low) continue
+                    val d = (x - x0) * (x - x0) + (y - y0) * (y - y0)
+                    if (d < best) { best = d; seed = y * w + x }
+                }
+            }
+            val region = if (seed >= 0) flood(w, h, seed, n / 2) { _, j -> conf[j] >= low } else null
+            if (region != null) {
+                for (i in 0 until n) if (region[i]) out[i] = max(out[i], ((conf[i] - low) / 0.1f).coerceIn(0f, 1f))
+                any = true
+                continue
+            }
+            // Nothing the model saw: grow over similar colours instead.
+            val c0 = px[y0 * w + x0]
+            var sr = 0L; var sg = 0L; var sb = 0L; var cnt = 0L
+            val shape = flood(w, h, y0 * w + x0, (n * 0.45f).toInt()) { i, j ->
+                val c = px[j]
+                val p = px[i]
+                if (cnt == 0L) { sr = (c0 shr 16 and 255).toLong(); sg = (c0 shr 8 and 255).toLong(); sb = (c0 and 255).toLong(); cnt = 1 }
+                val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255
+                val mr = (sr / cnt).toInt(); val mg = (sg / cnt).toInt(); val mb = (sb / cnt).toInt()
+                val dm = (r - mr) * (r - mr) + (g - mg) * (g - mg) + (b - mb) * (b - mb)
+                val pr = p shr 16 and 255; val pg = p shr 8 and 255; val pb = p and 255
+                val ds = (r - pr) * (r - pr) + (g - pg) * (g - pg) + (b - pb) * (b - pb)
+                val ok = dm <= 52 * 52 && ds <= 20 * 20
+                if (ok) { sr += r; sg += g; sb += b; cnt++ }
+                ok
+            } ?: continue
+            // Close small gaps and holes in the coloured shape.
+            var a = FloatArray(n) { if (shape[it]) 1f else 0f }
+            a = spread(spread(a, w, h, 3, true), w, h, 3, false)
+            for (i in 0 until n) out[i] = max(out[i], a[i])
+            any = true
+        }
+        return if (any) out else null
+    }
+
+    /**
+     * Flood fill from [seed] over 4-neighbours that [ok] lets in (from, to).
+     * Returns null if the shape passes [limit] pixels, which means the tap
+     * landed on background.
+     */
+    private inline fun flood(w: Int, h: Int, seed: Int, limit: Int, ok: (Int, Int) -> Boolean): BooleanArray? {
+        val seen = BooleanArray(w * h)
+        val queue = IntArray(w * h)
+        var head = 0
+        var tail = 0
+        seen[seed] = true
+        queue[tail++] = seed
+        while (head < tail) {
+            val i = queue[head++]
+            val x = i % w
+            val y = i / w
+            if (x > 0) { val j = i - 1; if (!seen[j] && ok(i, j)) { seen[j] = true; queue[tail++] = j } }
+            if (x < w - 1) { val j = i + 1; if (!seen[j] && ok(i, j)) { seen[j] = true; queue[tail++] = j } }
+            if (y > 0) { val j = i - w; if (!seen[j] && ok(i, j)) { seen[j] = true; queue[tail++] = j } }
+            if (y < h - 1) { val j = i + w; if (!seen[j] && ok(i, j)) { seen[j] = true; queue[tail++] = j } }
+            if (tail > limit) return null
+        }
+        return seen
+    }
+
     private fun dilate(m: BooleanArray, w: Int, h: Int, r: Int): BooleanArray {
         val tmp = BooleanArray(m.size)
         val out = BooleanArray(m.size)
@@ -378,12 +460,13 @@ object Cutout {
     /** The whole chain, from confidence mask and brush strokes to alpha. */
     fun alpha(
         conf: FloatArray, paint: ByteArray?, w: Int, h: Int, p: CutoutParams,
-        regions: List<IntArray> = emptyList(), focus: List<IntArray> = emptyList(),
+        regions: List<IntArray> = emptyList(), focus: List<IntArray> = emptyList(), pixels: IntArray? = null,
     ): FloatArray {
         var a = baseAlpha(conf, p.threshold)
-        if (p.keepLargest) keepLargestIn(a, w, h, regions)
+        val picked = if (focus.isNotEmpty() && pixels != null) pick(conf, pixels, w, h, focus, max(w, h) / 25) else null
+        if (picked != null) a = picked
+        else if (p.keepLargest) keepLargestIn(a, w, h, regions)
         if (p.grow != 0) a = spread(a, w, h, abs(p.grow), p.grow > 0)
-        if (focus.isNotEmpty()) keepAt(a, w, h, focus, max(w, h) / 25)
         if (paint != null) applyPaint(a, paint)
         if (p.feather > 0) a = blur(a, w, h, p.feather)
         return a
