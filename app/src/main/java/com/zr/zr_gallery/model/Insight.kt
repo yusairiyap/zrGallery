@@ -145,6 +145,7 @@ object Documents {
 
     /** receipts, ids, documents or null. [screenshot] pictures full of words are not paper. */
     fun kind(text: String, labels: Map<String, Float>, screenshot: Boolean): String? {
+        if ((labels["passport"] ?: 0f) >= 0.7f) return "ids"
         val t = text.lowercase()
         val letters = t.count { it.isLetterOrDigit() }
         if (letters < 20) return null
@@ -153,7 +154,7 @@ object Documents {
         if (!screenshot && (hits(t, receipt) >= 2 && prices >= 2 || labels.containsKey("receipt") && prices >= 1)) return "receipts"
         if (screenshot) return null
         val words = Regex("""[\p{L}]{2,}""").findAll(t).count()
-        val paper = listOf("paper", "document", "receipt", "whiteboard", "handwriting", "text", "newspaper").any { (labels[it] ?: 0f) > 0.55f }
+        val paper = listOf("paper", "receipt", "whiteboard", "blackboard", "newspaper", "news", "menu", "presentation").any { (labels[it] ?: 0f) > 0.55f }
         return if (words >= 60 || paper && words >= 12) "documents" else null
     }
 }
@@ -167,26 +168,26 @@ private fun set(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmp
 val categories: List<Category> = listOf(
     Category("people", "People", emptySet(), set("person,people,face,portrait,man,woman,human,friend")),
     Category("selfies", "Selfies", set("selfie"), set("selfie")),
-    Category("groups", "Group photos", set("crowd,team"), set("group,group photo,crowd,family,friends,team"), 0.7f),
+    Category("groups", "Group photos", set("crowd,team,community"), set("group,group photo,crowd,family,friends,team"), 0.7f),
     Category("kids", "Babies and kids", set("baby,child"), set("baby,kid,kids,child,children,toddler"), 0.65f),
-    Category("pets", "Pets", set("dog,cat,pet,cat-like,shetland sheepdog,shikoku"), set("pet,dog,cat,puppy,kitten")),
-    Category("animals", "Animals", set("bird,horse,cattle,bear,butterfly,insect,duck,turtle,crocodile,penguin,bull,pomacentridae,aquarium,herd,animal,fish"), set("animal,wildlife,bird,fish,zoo")),
-    Category("food", "Food and drinks", set("food,fast food,cheeseburger,pizza,bento,cake,cuisine,vegetable,fruit,coffee,juice,wine,bread,lunch,supper,cookie,couscous,pho,sushi,pasteles,gelato,hot dog,alcohol,cola,cappuccino,sushi,tableware,cutlery,pie,icing,cheese,candy"), set("food,meal,eat,dinner,lunch,breakfast,drink,restaurant,cooking,coffee,dessert,makan"), 0.65f),
-    Category("vehicles", "Cars and vehicles", set("car,vehicle,motorcycle,bicycle,van,bumper,tire,wheel,racing,truck,bus,tractor,windshield,license plate,vehicle door"), set("car,vehicle,motorcycle,motorbike,bike,bicycle,truck,lorry,bus,kereta,ride"), 0.65f),
-    Category("transport", "Planes, trains and boats", set("aircraft,airplane,airliner,boat,sailboat,ship,train,cockpit,rafting,helicopter"), set("plane,airplane,aeroplane,flight,airport,train,boat,ship,ferry,sail"), 0.65f),
-    Category("buildings", "Buildings", set("building,skyscraper,tower,church,castle,factory,bridge,infrastructure,mosque,temple,monument,ruins,cathedral,lighthouse,tower block,condominium,house,mansion,skyline,facade"), set("building,architecture,skyscraper,tower,house,city,bridge,landmark,castle,mosque,church,temple,skyline"), 0.65f),
-    Category("rooms", "Rooms and home", set("room,couch,desk,shelf,chair,bathroom,kitchen,interior,curtain,cabinetry,sink,bathing,cushion,bedroom,television,lampshade,stairs"), set("room,furniture,interior,kitchen,bedroom,bathroom,living room,sofa,home"), 0.7f),
-    Category("beach", "Beach and water", set("beach,sea,ocean,lake,river,waterfall,surfing,swimming,surfboard,pool,scuba diving,cliff,wetsuit,coast,pier,swimming pool"), set("beach,sea,ocean,island,lake,river,waterfall,pool,water,pantai"), 0.65f),
-    Category("mountains", "Mountains and outdoors", set("mountain,rock,rock climbing,himalayan,iceberg,glacier,canyon,desert,prairie,forest,jungle,cave,volcano,field,hiking,camping,bonfire"), set("mountain,hill,hiking,forest,jungle,outdoor,camping,nature,landscape"), 0.65f),
-    Category("sky", "Sky and sunsets", set("sky,sunset,cloud,moon,star,rainbow,aurora,horizon,dusk,sunrise,lightning"), set("sky,sunset,sunrise,cloud,moon,star,rainbow"), 0.75f),
+    Category("pets", "Pets", set("dog,cat,pet,cat-like,shetland sheepdog,shikoku,basset hound,boxer,cairn terrier,dalmatian,gerbil,pixie-bob,ragdoll,sphynx"), set("pet,dog,cat,puppy,kitten")),
+    Category("animals", "Animals", set("bird,horse,cattle,bear,butterfly,insect,duck,turtle,crocodile,penguin,bull,pomacentridae,aquarium,herd,animal,fish,bullfighting,dinosaur,larva,monkey,pest,primate,rodeo,safari,seal,waterfowl,zoo,shell,reef"), set("animal,wildlife,bird,fish,zoo")),
+    Category("food", "Food and drinks", set("food,fast food,cheeseburger,pizza,bento,cake,cuisine,vegetable,fruit,coffee,juice,wine,bread,lunch,supper,cookie,couscous,pho,sushi,pasteles,gelato,hot dog,alcohol,cola,cappuccino,sushi,tableware,cutlery,pie,icing,cheese,candy,eating,meal,menu,picnic,cookware and bakeware"), set("food,meal,eat,dinner,lunch,breakfast,drink,restaurant,cooking,coffee,dessert,makan"), 0.65f),
+    Category("vehicles", "Cars and vehicles", set("car,vehicle,motorcycle,bicycle,van,bumper,tire,wheel,racing,truck,bus,tractor,windshield,license plate,vehicle door,rickshaw,odometer,race"), set("car,vehicle,motorcycle,motorbike,bike,bicycle,truck,lorry,bus,kereta,ride"), 0.65f),
+    Category("transport", "Planes, trains and boats", set("aircraft,airplane,airliner,boat,sailboat,ship,train,cockpit,rafting,helicopter,aviation,aerospace engineering,brig,canoe,clipper,frigate,kayak,rocket,rowing,skiff,speedboat,submarine"), set("plane,airplane,aeroplane,flight,airport,train,boat,ship,ferry,sail"), 0.65f),
+    Category("buildings", "Buildings", set("building,skyscraper,tower,church,castle,factory,bridge,infrastructure,mosque,temple,monument,ruins,cathedral,lighthouse,tower block,condominium,house,mansion,skyline,facade,palace,barn,brick,dam,roof,construction"), set("building,architecture,skyscraper,tower,house,city,bridge,landmark,castle,mosque,church,temple,skyline"), 0.65f),
+    Category("rooms", "Rooms and home", set("room,couch,desk,shelf,chair,bathroom,kitchen,interior,curtain,cabinetry,sink,bathing,cushion,bedroom,television,lampshade,stairs,armrest,bunk bed,countertop,drawer,laundry,loveseat,pillow"), set("room,furniture,interior,kitchen,bedroom,bathroom,living room,sofa,home"), 0.7f),
+    Category("beach", "Beach and water", set("beach,sea,ocean,lake,river,waterfall,surfing,swimming,surfboard,pool,scuba diving,cliff,wetsuit,coast,pier,swimming pool,reef,sand,snorkeling,underwater,wakeboarding,waterskiing,windsurfing,tubing,dam"), set("beach,sea,ocean,island,lake,river,waterfall,pool,water,pantai"), 0.65f),
+    Category("mountains", "Mountains and outdoors", set("mountain,rock,rock climbing,himalayan,iceberg,glacier,canyon,desert,prairie,forest,jungle,cave,volcano,field,hiking,camping,bonfire,backpacking,caving,dune,ranch,swamp,farm"), set("mountain,hill,hiking,forest,jungle,outdoor,camping,nature,landscape"), 0.65f),
+    Category("sky", "Sky and sunsets", set("sky,sunset,cloud,moon,star,rainbow,aurora,horizon,dusk,sunrise,lightning,comet,fog,nebula,storm,space"), set("sky,sunset,sunrise,cloud,moon,star,rainbow"), 0.75f),
     Category("plants", "Flowers and plants", set("flower,petal,plant,garden,tree,leaf,flora,twig,branch,houseplant,flowerpot,bouquet,rose,moss,park"), set("flower,plant,garden,tree,leaf,rose,bunga"), 0.75f),
-    Category("snow", "Snow", set("snowboarding,skiing,sled,snow,ice skating,snowman"), set("snow,ski,winter,ice")),
-    Category("events", "Parties and shows", set("event,concert,fireworks,wedding,bride,party,graduation,circus,musical instrument,stage,nightclub,christmas,santa claus,balloon,prom,veil,ferris wheel,parade,festival,carnival"), set("party,concert,wedding,fireworks,birthday,graduation,festival,celebration,event,music,show"), 0.65f),
-    Category("sports", "Sports", set("sports,stadium,soccer,football,basketball,ball,rugby,running,skateboard,gymnastics,cycling,badminton,tennis,cricket,ballgame,marathon,wrestling,boxing,skating,roller,juggling"), set("sport,football,soccer,basketball,badminton,gym,match,game,running"), 0.65f),
-    Category("fashion", "Clothes and style", set("dress,shoe,jacket,jeans,jersey,sari,gown,handbag,sunglasses,necktie,tuxedo,footwear,hat,fashion,sneakers,outerwear,suit,swimwear,lipstick,jewellery,watch,scarf"), set("clothes,dress,shoe,outfit,fashion,watch,bag,style"), 0.75f),
-    Category("art", "Art and drawings", set("comics,statue,poster,drawing,painting,cartoon,sculpture,art,graffiti,mural,sketch,illustration,museum"), set("art,drawing,painting,poster,comic,cartoon,statue"), 0.65f),
-    Category("tech", "Gadgets", set("computer,laptop,mobile phone,gadget,keyboard,camera,electronics,television,joystick,headphones,robot,monitor"), set("computer,laptop,phone,gadget,keyboard,camera,tech"), 0.65f),
-    Category("night", "Night", set("nightclub,neon,night,fireworks,moon"), set("night,dark,neon"), 0.65f),
+    Category("snow", "Snow", set("snowboarding,skiing,sled,snow,ice skating,snowman,curling,icicle,ice,sledding"), set("snow,ski,winter,ice")),
+    Category("events", "Parties and shows", set("event,concert,fireworks,wedding,bride,party,graduation,circus,musical instrument,stage,nightclub,christmas,santa claus,balloon,prom,veil,ferris wheel,parade,festival,carnival,ballroom,dance,deejay,diwali,groom,hanukkah,marriage,singer,sparkler,thanksgiving,musician"), set("party,concert,wedding,fireworks,birthday,graduation,festival,celebration,event,music,show"), 0.65f),
+    Category("sports", "Sports", set("sports,stadium,soccer,football,basketball,ball,rugby,running,skateboard,gymnastics,cycling,badminton,tennis,cricket,ballgame,marathon,wrestling,boxing,skating,roller,juggling,archery,skateboarder,softball,longboard,polo,competition,unicycle"), set("sport,football,soccer,basketball,badminton,gym,match,game,running"), 0.65f),
+    Category("fashion", "Clothes and style", set("dress,shoe,jacket,jeans,jersey,sari,gown,handbag,sunglasses,necktie,tuxedo,footwear,hat,fashion,sneakers,outerwear,suit,swimwear,lipstick,jewellery,watch,scarf,bangle,beanie,blazer,bracelet,cap,denim,leggings,necklace,shorts,tie,tights,leather"), set("clothes,dress,shoe,outfit,fashion,watch,bag,style"), 0.75f),
+    Category("art", "Art and drawings", set("comics,statue,poster,drawing,painting,cartoon,sculpture,art,graffiti,mural,sketch,illustration,museum,watercolor paint,tattoo,crochet,needlework,quilting,knitting,miniature,porcelain"), set("art,drawing,painting,poster,comic,cartoon,statue"), 0.65f),
+    Category("tech", "Gadgets", set("computer,laptop,mobile phone,gadget,keyboard,camera,electronics,television,joystick,headphones,robot,monitor,subwoofer"), set("computer,laptop,phone,gadget,keyboard,camera,tech"), 0.65f),
+    Category("night", "Night", set("nightclub,neon,night,fireworks,moon,sparkler,nebula"), set("night,dark,neon"), 0.65f),
     Category("documents", "Documents", emptySet(), set("document,paper,letter,form,notes,page,dokumen")),
     Category("receipts", "Receipts and bills", emptySet(), set("receipt,bill,invoice,resit,bil")),
     Category("ids", "IDs and cards", emptySet(), set("id,passport,licence,license,identity card,ic,card")),

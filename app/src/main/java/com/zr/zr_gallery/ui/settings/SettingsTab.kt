@@ -859,21 +859,8 @@ private fun SlideshowItems() {
 }
 
 private suspend fun pickMusic(overlays: Overlays) {
-    val s = app.settings
-    val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-    if (!ActivityBridge.requestPermission(perm)) {
-        overlays.toast("Allow music access to pick a song")
-        return
-    }
-    val songs = app.repo.audio()
-    val picked = overlays.sheet<Pair<Long, String>> { done ->
-        SheetPanel {
-            SheetTitle("Slideshow music")
-            if (songs.isEmpty()) Text("No music found on this phone", color = Ink.muted, modifier = Modifier.padding(24.dp))
-            for (song in songs) SheetRow(Icons.Rounded.MusicNote, song.second) { done(song) }
-        }
-    } ?: return
-    s.setMusic(picked.first.toString(), picked.second)
+    val picked = com.zr.zr_gallery.ui.common.pickSong(overlays, "Slideshow music") ?: return
+    app.settings.setMusic(picked.first.toString(), picked.second)
 }
 
 // Backup, privacy, about --------------------------------------------------------------------------

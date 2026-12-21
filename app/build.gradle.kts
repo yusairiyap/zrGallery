@@ -53,6 +53,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Phones and tablets are all ARM; leaving out the PC versions of the
+            // ML Kit library halves the download. Debug builds keep them for emulators.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

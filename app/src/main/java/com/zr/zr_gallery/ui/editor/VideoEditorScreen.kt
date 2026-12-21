@@ -34,6 +34,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Theaters
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.FormatSize
@@ -109,11 +121,18 @@ import com.zr.zr_gallery.model.ColorMath
 import com.zr.zr_gallery.model.Crop
 import com.zr.zr_gallery.model.EditMath
 import com.zr.zr_gallery.model.Geometry
+import com.zr.zr_gallery.model.SpeedRamp
 import com.zr.zr_gallery.model.TextItem
 import com.zr.zr_gallery.model.Tone
 import com.zr.zr_gallery.model.adjustments
+import com.zr.zr_gallery.model.fadeAt
 import com.zr.zr_gallery.model.filterPresets
+import com.zr.zr_gallery.model.speedRampById
+import com.zr.zr_gallery.model.speedRamps
+import com.zr.zr_gallery.model.videoEffects
+import com.zr.zr_gallery.model.videoFxById
 import com.zr.zr_gallery.ui.common.app
+import com.zr.zr_gallery.ui.common.pickSong
 import com.zr.zr_gallery.ui.glass.LocalOverlays
 import com.zr.zr_gallery.ui.nav.LocalNav
 import com.zr.zr_gallery.ui.theme.Ink
@@ -149,6 +168,7 @@ private val videoTools = listOf(
     ToolDef("crop", "Crop", Icons.Rounded.Crop),
     ToolDef("adjust", "Adjust", Icons.Rounded.Tune),
     ToolDef("looks", "Looks", Icons.Rounded.AutoAwesome),
+    ToolDef("effects", "Effects", Icons.Rounded.AutoFixHigh),
     ToolDef("speed", "Speed", Icons.Rounded.Speed),
     ToolDef("sound", "Sound", Icons.Rounded.VolumeUp),
     ToolDef("quality", "Quality", Icons.Rounded.HighQuality),
@@ -162,8 +182,8 @@ private val videoAspects = listOf(
 private val speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f)
 
 /**
- * The video editor: trim, crop and turn, adjust colour, looks, speed,
- * sound and text. Saved with Media3 Transformer as an H.264 MP4, as a copy
+ * The video editor: trim, crop and turn, adjust colour, looks, moving
+ * effects and fades, speed, sound and music, and text. Saved with Media3 Transformer as an H.264 MP4, as a copy
  * unless you choose to replace the original.
  */
 @OptIn(UnstableApi::class)
@@ -214,8 +234,19 @@ fun VideoEditorScreen(item: MediaItem) {
         player.addListener(l)
         onDispose { player.removeListener(l); player.release() }
     }
+    // The song that plays along, kept in step with the picture.
+    val song = remember(doc.musicId) {
+        if (doc.musicId < 0) null else ExoPlayer.Builder(ctx).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(songUri(doc.musicId)))
+            repeatMode = Player.REPEAT_MODE_ONE
+            prepare()
+        }
+    }
+    DisposableEffect(song) { onDispose { song?.release() } }
+
     // Keep playback inside the trimmed part, at the chosen speed and volume.
     val docNow by rememberUpdatedState(doc)
+    val songNow by rememberUpdatedState(song)
     LaunchedEffect(player) {
         while (true) {
             val d = docNow
@@ -223,11 +254,40 @@ fun VideoEditorScreen(item: MediaItem) {
             val p = player.currentPosition
             if (p >= end - 30 || p < d.trimStart - 200) player.seekTo(d.trimStart)
             position = player.currentPosition
+            val speed = speedRampById(d.ramp)?.at((position - d.trimStart).toFloat() / keptLength(d, duration)) ?: d.speed
+            if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+            val at = playedAt(d, position, duration)
+            val fade = fadeAt(at, playLength(d, duration), d.fadeIn, d.fadeOut)
+            player.volume = if (d.mute) 0f else d.volume.coerceAtMost(1f) * fade
+            val s = songNow
+            if (s != null) {
+                s.volume = d.musicVolume.coerceAtMost(1f) * fade
+                s.playWhenReady = player.isPlaying
+                if (s.duration > 0) {
+                    val want = at % s.duration
+                    // Small slips are left alone: jumping would be heard, they would not.
+                    if (abs(want - s.currentPosition) in 350..(s.duration - 350)) s.seekTo(want)
+                }
+            }
             delay(40)
         }
     }
-    LaunchedEffect(doc.speed) { player.setPlaybackSpeed(doc.speed) }
-    LaunchedEffect(doc.mute, doc.volume) { player.volume = if (doc.mute) 0f else doc.volume.coerceAtMost(1f) }
+    // Moving effects and fades, worked out for every frame drawn.
+    var fxMs by remember { mutableLongStateOf(0L) }
+    var texture by remember { mutableStateOf<TextureView?>(null) }
+    val fx = videoFxById(doc.fx)
+    val fades = doc.fadeIn > 0 || doc.fadeOut > 0
+    LaunchedEffect(doc.fx, fades, doc.tone, texture) {
+        if (fx == null && !fades) return@LaunchedEffect
+        val base = ColorMath.matrix(doc.tone)
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { }
+            fxMs = playedAt(docNow, player.currentPosition, duration)
+            fx?.colour?.let { c ->
+                texture?.setLayerPaint(Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix(ColorMath.concat(c(fxMs / 1000f), base))) })
+            }
+        }
+    }
 
     // Film strip for trimming.
     LaunchedEffect(item.key) {
@@ -394,26 +454,38 @@ fun VideoEditorScreen(item: MediaItem) {
                     ) {
                         val cx = (m.cw / 2f - m.region.l * m.cw) * m.s
                         val cy = (m.ch / 2f - m.region.t * m.ch) * m.s
-                        AndroidView(
-                            factory = { c -> TextureView(c).also { player.setVideoTextureView(it) } },
-                            update = { it.setLayerPaint(colour) },
-                            onRelease = { player.clearVideoTextureView(it) },
-                            modifier = Modifier
-                                .layout { measurable, constraints ->
-                                    // Bigger than the frame when cropped; the frame clips it.
-                                    val w = (vw * m.s).roundToInt().coerceAtLeast(1)
-                                    val h = (vh * m.s).roundToInt().coerceAtLeast(1)
-                                    val p = measurable.measure(Constraints.fixed(w, h))
-                                    layout(constraints.maxWidth, constraints.maxHeight) {
-                                        p.place((cx - w / 2f).roundToInt(), (cy - h / 2f).roundToInt())
-                                    }
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val move = if (cropping) null else fx?.move?.invoke(fxMs / 1000f, fxMs.toFloat() / playLength(doc, duration))
+                                if (move != null) {
+                                    scaleX = move.scale; scaleY = move.scale
+                                    translationX = move.dx * size.width; translationY = move.dy * size.height
+                                    rotationZ = move.turn
                                 }
-                                .graphicsLayer {
-                                    rotationZ = (doc.rot90 % 4) * 90f
-                                    scaleX = if (flipX) -1f else 1f
-                                    scaleY = if (flipY) -1f else 1f
-                                },
-                        )
+                            },
+                        ) {
+                            AndroidView(
+                                factory = { c -> TextureView(c).also { player.setVideoTextureView(it); texture = it } },
+                                // A colour effect sets its own paint, frame by frame.
+                                update = { if (fx?.colour == null) it.setLayerPaint(colour) },
+                                onRelease = { player.clearVideoTextureView(it); texture = null },
+                                modifier = Modifier
+                                    .layout { measurable, constraints ->
+                                        // Bigger than the frame when cropped; the frame clips it.
+                                        val w = (vw * m.s).roundToInt().coerceAtLeast(1)
+                                        val h = (vh * m.s).roundToInt().coerceAtLeast(1)
+                                        val p = measurable.measure(Constraints.fixed(w, h))
+                                        layout(constraints.maxWidth, constraints.maxHeight) {
+                                            p.place((cx - w / 2f).roundToInt(), (cy - h / 2f).roundToInt())
+                                        }
+                                    }
+                                    .graphicsLayer {
+                                        rotationZ = (doc.rot90 % 4) * 90f
+                                        scaleX = if (flipX) -1f else 1f
+                                        scaleY = if (flipY) -1f else 1f
+                                    },
+                            )
+                        }
                         // Words, drawn on the cropped picture.
                         if (!cropping && doc.texts.isNotEmpty()) {
                             Canvas(Modifier.fillMaxSize()) {
@@ -428,6 +500,10 @@ fun VideoEditorScreen(item: MediaItem) {
                                 }
                             }
                         }
+                    }
+                    if (fades && !cropping) Canvas(Modifier.fillMaxSize()) {
+                        val v = fadeAt(fxMs, playLength(doc, duration), doc.fadeIn, doc.fadeOut)
+                        if (v < 1f) drawRect(Color.Black.copy(alpha = 1f - v), Offset(m.ox, m.oy), Size(regionW, regionH))
                     }
                     if (cropping) {
                         Canvas(Modifier.fillMaxSize()) {
@@ -479,7 +555,7 @@ fun VideoEditorScreen(item: MediaItem) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Timer, null, tint = Ink.muted, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(formatDuration(((end - doc.trimStart) / doc.speed).toLong()), color = Ink.onGlass, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(formatDuration(playLength(doc, duration)), color = Ink.onGlass, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Spacer(Modifier.width(10.dp))
                     Text("${formatDuration(doc.trimStart)} – ${formatDuration(end)}", color = Ink.muted, fontSize = 12.5.sp)
                 }
@@ -550,23 +626,54 @@ fun VideoEditorScreen(item: MediaItem) {
                 if (doc.tone.filter != "none") EditSlider("Strength", "${(doc.tone.filterAmount * 100).roundToInt()}%", doc.tone.filterAmount, 0f..1f,
                     { edit(doc.copy(tone = doc.tone.copy(filterAmount = it))) }, { done() }, icon = Icons.Rounded.Opacity)
             }
+            "effects" -> {
+                TileRow {
+                    IconTile(Icons.Rounded.Block, "None", doc.fx == "") { set(doc.copy(fx = "")) }
+                    for (e in videoEffects) IconTile(fxIcon(e.id), e.name, doc.fx == e.id) { set(doc.copy(fx = e.id)) }
+                }
+                EditSlider("Fade in", fadeText(doc.fadeIn), doc.fadeIn / 1000f, 0f..3f,
+                    { edit(doc.copy(fadeIn = (it * 10).roundToInt() * 100)) }, { done() }, { set(doc.copy(fadeIn = 0)) })
+                EditSlider("Fade out", fadeText(doc.fadeOut), doc.fadeOut / 1000f, 0f..3f,
+                    { edit(doc.copy(fadeOut = (it * 10).roundToInt() * 100)) }, { done() }, { set(doc.copy(fadeOut = 0)) })
+            }
             "speed" -> {
                 TileRow {
                     for (s in speeds) {
                         val label = if (s == 1f) "1x" else "${s}x".replace(".0x", "x")
-                        GraphicTile(if (s < 1f) "Slow" else if (s == 1f) "Normal" else "Fast", doc.speed == s, onClick = { set(doc.copy(speed = s)) }) {
-                            Text(label, color = if (doc.speed == s) Ink.accent else Ink.onGlass, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        GraphicTile(if (s < 1f) "Slow" else if (s == 1f) "Normal" else "Fast", doc.ramp == "" && doc.speed == s, onClick = { set(doc.copy(speed = s, ramp = "")) }) {
+                            Text(label, color = if (doc.ramp == "" && doc.speed == s) Ink.accent else Ink.onGlass, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
+                    }
+                }
+                Text("Speed that changes", color = Ink.muted, fontSize = 12.sp)
+                TileRow {
+                    for (r in speedRamps) {
+                        val on = doc.ramp == r.id
+                        GraphicTile(r.name, on, onClick = { set(doc.copy(ramp = if (on) "" else r.id, speed = 1f)) }) { RampShape(r, if (on) Ink.accent else Ink.onGlass) }
                     }
                 }
             }
             "sound" -> {
+                val hasSong = doc.musicId >= 0
                 TileRow {
                     IconTile(Icons.Rounded.VolumeUp, "Sound on", !doc.mute) { set(doc.copy(mute = false)) }
                     IconTile(Icons.Rounded.VolumeOff, "Mute", doc.mute) { set(doc.copy(mute = true)) }
+                    TileGap()
+                    IconTile(Icons.Rounded.MusicNote, if (hasSong) "Change" else "Add music", hasSong) {
+                        scope.launch {
+                            val s = pickSong(overlays, "Background music") ?: return@launch
+                            set(history.doc.copy(musicId = s.first, musicName = s.second))
+                        }
+                    }
+                    if (hasSong) IconTile(Icons.Rounded.Delete, "No music", false) { set(doc.copy(musicId = -1, musicName = "")) }
                 }
                 if (!doc.mute) EditSlider("Volume", "${(doc.volume * 100).roundToInt()}%", doc.volume, 0f..2f,
                     { edit(doc.copy(volume = it)) }, { done() }, { set(doc.copy(volume = 1f)) }, Icons.Rounded.VolumeUp)
+                if (hasSong) {
+                    EditSlider("Music volume", "${(doc.musicVolume * 100).roundToInt()}%", doc.musicVolume, 0f..1f,
+                        { edit(doc.copy(musicVolume = it)) }, { done() }, { set(doc.copy(musicVolume = 0.7f)) }, Icons.Rounded.MusicNote)
+                    Hint(doc.musicName)
+                }
             }
             "quality" -> {
                 TileRow {
@@ -623,6 +730,34 @@ fun VideoEditorScreen(item: MediaItem) {
                 }
             }
         }
+    }
+}
+
+private fun fadeText(ms: Int) = if (ms == 0) "Off" else "%.1f s".format(ms / 1000f)
+
+private fun fxIcon(id: String) = when (id) {
+    "zoomin" -> Icons.Rounded.ZoomIn
+    "zoomout" -> Icons.Rounded.ZoomOut
+    "pulse" -> Icons.Rounded.FavoriteBorder
+    "shake" -> Icons.Rounded.Vibration
+    "sway" -> Icons.Rounded.Waves
+    "handheld" -> Icons.Rounded.Videocam
+    "disco" -> Icons.Rounded.Palette
+    "film" -> Icons.Rounded.Theaters
+    else -> Icons.Rounded.FlashOn
+}
+
+/** A little line that is high where the video plays fast. */
+@Composable
+private fun RampShape(r: SpeedRamp, color: Color) {
+    Canvas(Modifier.size(34.dp, 24.dp)) {
+        val path = androidx.compose.ui.graphics.Path()
+        val top = r.steps.max()
+        r.steps.forEachIndexed { i, s ->
+            val x = size.width * (i + 0.5f) / r.steps.size; val y = size.height * (1f - 0.9f * s / top)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = Stroke(2.dp.toPx()))
     }
 }
 

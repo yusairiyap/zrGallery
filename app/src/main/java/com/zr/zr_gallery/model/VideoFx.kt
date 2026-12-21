@@ -74,6 +74,9 @@ fun fadeAt(ms: Long, total: Long, inMs: Int, outMs: Int): Float {
 class SpeedRamp(val id: String, val name: String, val steps: List<Float>) {
     fun at(p: Float) = steps[(p * steps.size).toInt().coerceIn(0, steps.lastIndex)]
 
+    /** When each step begins in a video of [length], in the same units. */
+    fun starts(length: Long): LongArray = LongArray(steps.size) { length * it / steps.size }
+
     /** How long [ms] of video takes to play with this ramp. */
     fun playTime(ms: Long): Long = steps.sumOf { ms.toDouble() / steps.size / it }.toLong()
 

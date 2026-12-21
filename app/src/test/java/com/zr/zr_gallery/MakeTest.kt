@@ -20,7 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -28,20 +27,40 @@ import kotlin.math.max
 class MakeTest {
     private fun rgb(r: Int, g: Int, b: Int) = (255 shl 24) or (r shl 16) or (g shl 8) or b
 
+    private class Picture(val width: Int, val at: (Int, Int) -> Int)
+
+    /**
+     * Reads a GIF with the computer's own decoder. Called by name, as Java's
+     * desktop classes are there when tests run but not when Android code compiles.
+     */
+    private fun readGif(bytes: ByteArray): List<Picture> {
+        val io = Class.forName("javax.imageio.ImageIO")
+        val reader = Class.forName("javax.imageio.ImageReader")
+        val image = Class.forName("java.awt.image.BufferedImage")
+        val int = Int::class.javaPrimitiveType!!
+        val r = (io.getMethod("getImageReadersByFormatName", String::class.java).invoke(null, "gif") as Iterator<*>).next()
+        reader.getMethod("setInput", Any::class.java).invoke(r, io.getMethod("createImageInputStream", Any::class.java).invoke(null, ByteArrayInputStream(bytes)))
+        val n = reader.getMethod("getNumImages", Boolean::class.javaPrimitiveType!!).invoke(r, true) as Int
+        val getRgb = image.getMethod("getRGB", int, int)
+        return List(n) { i ->
+            val img = reader.getMethod("read", int).invoke(r, i)
+            Picture(image.getMethod("getWidth").invoke(img) as Int) { x, y -> getRgb.invoke(img, x, y) as Int }
+        }
+    }
+
     @Test fun gifReadsBackWithTheSameColours() {
         val w = 61; val h = 47
         val frames = List(3) { f -> IntArray(w * h) { i -> if (i % w < 10) 0 else rgb((i % w) * 4, (i / w) * 5, f * 100) } }
         val out = ByteArrayOutputStream()
         GifEncoder(out, w, h).apply { frames.forEach { frame(it, 80) }; finish() }
-        val r = ImageIO.getImageReadersByFormatName("gif").next()
-        r.input = ImageIO.createImageInputStream(ByteArrayInputStream(out.toByteArray()))
-        assertEquals(3, r.getNumImages(true))
+        val images = readGif(out.toByteArray())
+        assertEquals(3, images.size)
         for (f in 0..2) {
-            val img = r.read(f)
+            val img = images[f]
             assertEquals(w, img.width)
             var worst = 0
             for (i in 0 until w * h) {
-                val c = img.getRGB(i % w, i / w)
+                val c = img.at(i % w, i / w)
                 if (i % w < 10) assertEquals(0, c ushr 24)
                 else for (s in intArrayOf(16, 8, 0)) worst = max(worst, abs(((c shr s) and 255) - ((frames[f][i] shr s) and 255)))
             }
@@ -55,7 +74,7 @@ class MakeTest {
         val px = IntArray(300 * 200) { rgb(r.nextInt(256), r.nextInt(256), r.nextInt(256)) }
         val out = ByteArrayOutputStream()
         GifEncoder(out, 300, 200).apply { frame(px, 100); finish() }
-        assertEquals(300, ImageIO.read(ByteArrayInputStream(out.toByteArray())).width)
+        assertEquals(300, readGif(out.toByteArray()).single().width)
     }
 
     @Test fun webpFramesAreWrappedWhole() {
@@ -172,6 +191,16 @@ class MakeTest {
             assertEquals(r.playTime(10_000).toDouble(), r.played(10_000, 10_000).toDouble(), 2.0)
             assertEquals(0L, r.played(0, 10_000))
             for (k in 1..50) assertTrue(r.played(k * 200L, 10_000) > r.played((k - 1) * 200L, 10_000))
+        }
+    }
+
+    @Test fun rampStepsAlwaysMoveOn() {
+        // The saved video asks for the next step's time again and again; a repeated answer would hang it.
+        for (r in speedRamps) for (length in listOf(1L, 7L, 999_999L, 10_000_001L, 3_600_000_123L)) {
+            val s = r.starts(length)
+            assertEquals(0L, s[0])
+            for (i in 1 until s.size) assertTrue(s[i] >= s[i - 1] && s[i] <= length)
+            for (i in s.indices) assertTrue(s.indexOfLast { it <= s[i] } >= i)
         }
     }
 }
