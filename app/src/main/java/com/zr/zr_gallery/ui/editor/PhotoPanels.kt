@@ -128,7 +128,7 @@ fun CurvePanel(tone: Tone, spread: FloatArray?, onEdit: (Tone) -> Unit, onDone: 
 /** The Colours tool: change one colour of the photo and leave the others alone. */
 @Composable
 fun MixerPanel(tone: Tone, onEdit: (Tone) -> Unit, onDone: () -> Unit, onSet: (Tone) -> Unit) {
-    var which by remember { mutableIntStateOf(5) }
+    var which by remember { mutableIntStateOf(0) }
     fun with(o: Int, v: Float) = tone.copy(mixer = tone.mixer.toMutableList().also { it[which * 3 + o] = v })
     TileRow {
         for ((i, c) in mixerColours.withIndex()) {

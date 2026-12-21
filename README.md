@@ -17,7 +17,14 @@ collages and settings.
 | Hide from list | Long-press any album or folder to hide it from the Albums tab. Settings > Hidden albums shows it again. |
 | Folders in My albums | Hold a folder and drag it onto My albums (or back onto Folders). The folder stays where it is on the phone. |
 | Collage presets and export | Save a collage as a preset (Collages tab), group presets in folders, and export a collage as a PNG to `Pictures/zrGallery`. Video tiles are exported as their cover frame. |
-| Smart albums | Library (Recent, Photos, Videos, Favorites), On this day, then Screenshots, Camera, Downloads, Panoramas, GIFs, Long videos and Large files. Empty ones are hidden and each card shows its count. |
+| Ready-made albums | Library (Recent, Photos, Videos, Favorites), On this day, then Screenshots, Camera, Downloads, Panoramas, GIFs, Long videos and Large files. Empty ones are hidden and each card shows its count. |
+| Smart features (off until you turn them on) | The phone itself looks at your photos and sorts them: people, pets, food, cars, buildings, beaches, documents, receipts, IDs and more. Also makes albums for trips, places and days, and "Picked for you" with photos that suit a collage. Each part has its own switch in Settings > Smart features, and everything it learned can be cleared. |
+| Search | Type what you remember: `red car`, `receipt last month`, `cat or dog`, `food -video`, `"total" 2024`. Finds things, words inside pictures, places, dates, colours and file types. Save a search as an album that fills itself. |
+| Photo map | A world map that works offline, with your photos on it and a heat map of where you take the most. |
+| Clean up | Finds similar shots, blurry photos and old screenshots, and suggests the best of each group to keep. |
+| Photo editor | Tune (with Clarity and Dehaze), Looks, Erase, Focus (blur, grey, dark or white around the subject, a circle or a line), Curves with a histogram, Colours (change one colour alone), Crop, Perspective, Draw and Text. |
+| Video editor | Trim, crop, adjust, looks, moving effects, fades, speed and changing speed, volume and background music, quality and text. |
+| Stickers and GIFs | Cut out still stickers, or make animated WhatsApp stickers and GIFs from a video, a GIF or several photos. Still and animated ones go to WhatsApp as two packs. |
 | Viewer | Title first, then date, time, size and length with icons. A floating timeline strip jumps to any item. Swipe down to close. |
 | Files | Move, copy and delete the real files between folders. Deleted files go to the phone's trash. |
 | Smooth motion | Predictive back on Android 14+, animated tab switches, calm placeholders while thumbnails load, and 90/120 Hz where the screen supports it. |
@@ -48,10 +55,14 @@ app/src/main/java/com/zr/zr_gallery/
     AppSettings.kt          Every setting as Compose state, saved in SharedPreferences.
                             Reads the Flutter app's saved settings once on first start.
     AlbumSource.kt          Folders, custom albums and the smart albums as filters over the index
+    Insights.kt, PhotoEyes.kt  The smart index: looks at each photo once, keeps the result in SQLite
+    SmartScanJob.kt         Carries on with the index while the phone charges
+    Finder.kt               Runs searches over the index
     Backup.kt               Backup to and restore from a JSON file (same format as version 1)
     FileOps.kt, OwnFolders.kt  Move, copy, delete, and the Collages and Snaps folders
     ActivityBridge.kt       System dialogs, file pickers, permission and fingerprint prompts
-  model/                    Collage split tree, ready-made layouts, custom albums
+  model/                    Plain Kotlin with tests: collages, photo and video edits, eraser, curves,
+                            search, smart categories, trips and places, GIF and animated WebP writers
   ui/
     theme/                  Material 3 colours from the accent, background presets, grid sizes
     glass/                  Glass panels (Haze blur on Android 12+), menus, sheets, toasts
@@ -61,12 +72,25 @@ app/src/main/java/com/zr/zr_gallery/
     album/                  One album: background, grid, multi-select actions, reorder
     viewer/                 Full-screen pager, zoom and twist, video player, timeline strip
     collage/                Live collage editor, collage tab, export to PNG
-    smart/, vault/, slideshow/, picker/, settings/
-app/src/test/               Collage tree and layout tests
+    editor/                 Photo and video editors
+    sticker/                Sticker maker, animated stickers and GIFs
+    smart/                  Smart tab, search, photo map, clean up
+    vault/, slideshow/, picker/, settings/
+app/src/test/               Tests for everything in model/
+tools/build_map_data.py     Builds the offline map and town list in assets/map
 ```
 
 Thumbnails come from `ContentResolver.loadThumbnail` at the size each tile
 needs, through Coil. Nothing is copied or uploaded.
+
+Photo recognition uses Google ML Kit on the phone. The label model is in the
+app; Google Play services fetches the text, face and cut-out models once. No
+photo is sent anywhere. ML Kit itself may send Google usage figures about how
+the library runs.
+
+Map data: town names from [GeoNames](https://www.geonames.org) (CC BY 4.0),
+land and borders from [Natural Earth](https://www.naturalearthdata.com) (public
+domain).
 
 ## Building in the cloud (GitHub Actions)
 
@@ -114,6 +138,7 @@ Needs JDK 17 and the Android SDK (platform 35).
 ## Permissions
 
 Photos and videos (and, on Android 14+, partial "selected photos" access), music
-for the slideshow song picker (asked for when you pick a song), and biometrics
-for the vault. On Android 12 and older it uses the old storage permission
+for the slideshow and video editor song picker (asked for when you pick a song), and biometrics
+for the vault. The photo map asks to read the place saved in your photos; it does
+not use the phone's own location. On Android 12 and older it uses the old storage permission
 instead. Android 10 or newer is needed.
