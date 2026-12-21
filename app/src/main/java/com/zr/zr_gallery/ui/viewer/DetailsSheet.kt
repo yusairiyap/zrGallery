@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Edit
@@ -71,6 +74,13 @@ fun DetailsSheet(item: MediaItem) {
         if (item.modifiedSec > 0) DetailRow(Icons.Rounded.Edit, "Modified", dateText(context, item.modifiedSec * 1000))
         if (extra.camera != null) DetailRow(Icons.Rounded.CameraAlt, "Camera", extra.camera!!)
         if (extra.shot != null) DetailRow(Icons.Rounded.Tune, "Settings", extra.shot!!)
+        val index = com.zr.zr_gallery.ui.common.rememberSmart()
+        index.places[item.key]?.let { DetailRow(Icons.Rounded.Place, "Place", "${it.name}, ${it.country}") }
+        index.insights[item.key]?.let { i ->
+            val seen = i.labels.entries.sortedByDescending { it.value }.take(8).joinToString(", ") { it.key }
+            if (seen.isNotEmpty()) DetailRow(Icons.Rounded.AutoAwesome, "In this ${if (item.isVideo) "video" else "photo"}", seen)
+            if (i.faces > 0) DetailRow(Icons.Rounded.Face, "Faces", "${i.faces}")
+        }
         val path = item.relativePath.trimEnd('/')
         DetailRow(Icons.Outlined.Folder, "Folder", if (path.isNotEmpty()) path else item.bucketName)
     }

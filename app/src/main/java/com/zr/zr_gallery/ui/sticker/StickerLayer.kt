@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.AutoAwesomeMotion
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Flip
@@ -506,7 +507,10 @@ fun StickerThumb(id: String, modifier: Modifier = Modifier, checker: Boolean = t
     val bmp by produceState<ImageBitmap?>(StickerBitmaps.cached(id), id, store.version) { value = StickerBitmaps.load(store, id) }
     Box(modifier.clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
         if (checker) Checkerboard(Modifier.fillMaxSize(), cell = 6f, dark = com.zr.zr_gallery.ui.theme.LocalDark.current)
-        bmp?.let { Image(it, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit) }
+        if (store.sticker(id)?.animated == true) coil.compose.AsyncImage(
+            store.animatedFile(id), null, Modifier.fillMaxSize().padding(6.dp),
+            placeholder = bmp?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it) }, contentScale = ContentScale.Fit,
+        ) else bmp?.let { Image(it, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit) }
     }
 }
 
@@ -516,7 +520,14 @@ fun stickerActions(id: String, overlays: Overlays, nav: Nav, scope: CoroutineSco
     val s = store.sticker(id) ?: return
     val uses = store.placements.count { it.stickerId == id }
     overlays.actions(s.name, listOf(
-        SheetAction(Icons.Rounded.Edit, "Edit sticker", "Change the cut-out, brush, edge or outline") { editSticker(nav, id) },
+        // An animation is finished once made; only stills keep their cut-out to work on.
+        if (s.animated) SheetAction(Icons.Rounded.AutoAwesomeMotion, "Save to Pictures", "As an animated WebP") {
+            scope.launch {
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.animatedFile(id).takeIf { it.exists() }?.readBytes() }
+                val ok = bytes != null && app.files.saveImage(bytes, "zrGallery_sticker_${System.currentTimeMillis()}.webp", "image/webp", "Pictures/zrGallery/Stickers") != null
+                overlays.toast(if (ok) "Saved to Pictures/zrGallery/Stickers" else "Couldn't save it")
+            }
+        } else SheetAction(Icons.Rounded.Edit, "Edit sticker", "Change the cut-out, brush, edge or outline") { editSticker(nav, id) },
         SheetAction(Icons.Rounded.Tune, "Rename") {
             scope.launch { overlays.askName("Rename sticker", s.name)?.let { store.rename(id, it) } }
         },
@@ -680,26 +691,42 @@ private fun BarButton(icon: ImageVector, label: String, enabled: Boolean = true,
 }
 
 /** Sends the library to WhatsApp as one sticker pack, after a confirm. */
-suspend fun addStickersToWhatsApp(context: android.content.Context, overlays: Overlays) {
+suspend fun addStickersToWhatsApp(context: android.content.Context, overlays: Overlays, animated: Boolean? = null) {
     val store = app.stickers
     val wa = com.zr.zr_gallery.data.WhatsAppStickers
     val pkg = wa.installedPackage(context)
     if (pkg == null) { overlays.toast("WhatsApp isn't installed on this phone"); return }
-    val n = store.library.size
+    // Still and animated stickers go in separate packs: that's WhatsApp's rule.
+    val moving = store.library.count { it.animated }
+    val still = store.library.size - moving
+    val kind = animated ?: when {
+        moving == 0 -> false
+        still == 0 -> true
+        else -> overlays.sheet<Boolean> { done ->
+            SheetPanel {
+                SheetTitle("Send to WhatsApp", "WhatsApp keeps still and animated stickers in separate packs")
+                SheetRow(Icons.Rounded.Edit, "Still stickers", "$still in the pack") { done(false) }
+                SheetRow(Icons.Rounded.AutoAwesomeMotion, "Animated stickers", "$moving in the pack") { done(true) }
+                Spacer(Modifier.height(8.dp))
+            }
+        } ?: return
+    }
+    val pack = wa.pack(kind)
+    val n = if (kind) moving else still
     if (n < wa.MIN) {
-        overlays.inform("Make a few more stickers", "WhatsApp needs at least ${wa.MIN} stickers in a pack. You have $n.")
+        overlays.inform("Make a few more stickers", "WhatsApp needs at least ${wa.MIN} ${if (kind) "animated" else "still"} stickers in a pack. You have $n.")
         return
     }
     val sent = minOf(n, wa.MAX)
     val ok = overlays.confirm(
         "Add to WhatsApp?",
-        "Sends your $sent newest stickers as the \"${wa.PACK_NAME}\" pack. WhatsApp asks you to confirm, and sending again updates the pack.",
+        "Sends your $sent newest stickers as the \"${pack.name}\" pack. WhatsApp asks you to confirm, and sending again updates the pack.",
         "Continue", danger = false,
     )
     if (!ok) return
-    val count = try { wa.prepare(context, store, store.library.map { it.id }) } catch (_: Exception) { 0 }
+    val count = try { wa.prepare(context, store, pack, store.library.filter { it.animated == kind }.map { it.id }) } catch (_: Exception) { 0 }
     if (count < wa.MIN) { overlays.toast("Could not prepare the stickers"); return }
-    val result = com.zr.zr_gallery.data.ActivityBridge.startForResult(wa.addIntent(context, pkg))
+    val result = com.zr.zr_gallery.data.ActivityBridge.startForResult(wa.addIntent(context, pkg, pack))
     val error = result?.data?.getStringExtra("validation_error")
     when {
         result == null -> overlays.toast("WhatsApp couldn't be opened")

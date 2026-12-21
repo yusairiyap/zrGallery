@@ -82,6 +82,13 @@ fun rememberLibrary(): Library {
     return lib
 }
 
+/** What the phone worked out about the photos so far. */
+@Composable
+fun rememberSmart(): com.zr.zr_gallery.data.SmartIndex {
+    val index by app.insights.index.collectAsState()
+    return index
+}
+
 /** Thumbnail sizes come in a few steps so the cache can reuse them. */
 /** The memory cache key a [Thumb] of [item] at [px] is stored under. */
 fun thumbKey(item: MediaItem, px: Int) = "thumb:${item.id}:$px:${item.modifiedSec}"

@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <!-- Android 14+: lets you allow selected photos only. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- Where photos were taken, for the map and place albums (asked only when you turn that on). -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Slideshow music (asked only when you pick a song). -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!-- Android 10 to 12. -->
@@ -33,10 +35,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ZrGallery">
-        <!-- Sticker maker: asks Play services to fetch the subject cut-out model at install. -->
+        <!-- Asks Play services to fetch the models at install: cut-outs, text and faces. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="subject_segment" />
+            android:value="subject_segment,ocr,face" />
         <!-- Sticker packs for WhatsApp. Only WhatsApp holds the read permission. -->
         <provider
             android:name=".data.WhatsAppStickerProvider"
@@ -44,6 +46,11 @@
             android:enabled="true"
             android:exported="true"
             android:readPermission="com.whatsapp.sticker.READ" />
+        <!-- Smart albums and search: goes on with big libraries while the phone charges. -->
+        <service
+            android:name=".data.SmartScanJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode|layoutDirection|fontScale|locale"

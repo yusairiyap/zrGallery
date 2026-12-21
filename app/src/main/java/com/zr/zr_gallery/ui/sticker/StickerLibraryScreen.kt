@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -123,6 +124,8 @@ fun StickerLibraryScreen() {
                 Text("Stickers", color = Ink.onGlass, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 GlassIconButton(Icons.Rounded.Share, "Add to WhatsApp", { scope.launch { addStickersToWhatsApp(ctx, overlays) } })
                 Spacer(Modifier.width(8.dp))
+                GlassIconButton(Icons.Rounded.GifBox, "Make an animated sticker or GIF", { pickToAnimate(nav, scope) })
+                Spacer(Modifier.width(8.dp))
                 GlassIconButton(Icons.Rounded.Add, "Make a sticker", { makeSticker(nav, scope) })
             }
         },
@@ -160,7 +163,7 @@ fun StickerLibraryScreen() {
                             s.id,
                             Modifier.fillMaxSize().combinedClickable(
                                 onClick = { stickerActions(s.id, overlays, nav, scope) },
-                                onLongClick = { editSticker(nav, s.id) },
+                                onLongClick = { if (s.animated) stickerActions(s.id, overlays, nav, scope) else editSticker(nav, s.id) },
                             ),
                         )
                     }

@@ -266,6 +266,9 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                 }
             }
         })
+        if (settings.notIn[source.id].orEmpty().isNotEmpty()) add(MenuEntry.Item(Icons.Rounded.AutoAwesome, "Put back what I took out", "${settings.notIn[source.id]?.size} items") {
+            settings.setNotIn(source.id, settings.notIn[source.id].orEmpty(), false)
+        })
         if (source.isFolder && !inVault) add(MenuEntry.Item(Icons.Rounded.Delete, "Delete folder", "Moves its ${visible.size} items to the phone's trash", danger = true) {
             scope.launch {
                 val gone = deleteFolder(overlays, source.name, all)
@@ -358,6 +361,12 @@ private fun AlbumBody(source: AlbumSource, embedded: Boolean, inVault: Boolean, 
                                 selected.clear()
                             } }
                         }
+                        if (source.isGuess) add { ActionButton(Icons.Rounded.RemoveCircleOutline, "Not here") {
+                            val ids = selectedItems().map { it.key }
+                            settings.setNotIn(source.id, ids, true)
+                            overlays.toast("Taken out of ${source.name}. The files are untouched.")
+                            selected.clear()
+                        } }
                         val folderId = if (source.isFolder) source.id else null
                         add { ActionButton(Icons.Outlined.DriveFileMove, "Move file") {
                             scope.launch { if (moveOrCopyFiles(overlays, selectedItems(), true, folderId) > 0) selected.clear() }

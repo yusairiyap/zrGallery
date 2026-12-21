@@ -99,18 +99,29 @@ data class Tone(
     val grain: Float = 0f,
     val filter: String = "none",
     val filterAmount: Float = 1f,
+    /** Local contrast: brings out texture (or softens it) without harsh edges. */
+    val clarity: Float = 0f,
+    /** Cuts through haze and glare, or adds mist. */
+    val dehaze: Float = 0f,
+    /** Curve heights at 0, 25, 50, 75 and 100% brightness. */
+    val curve: List<Float> = FLAT_CURVE,
+    /** Hue, saturation and lightness for each colour of [mixerColours], -1..1. */
+    val mixer: List<Float> = NO_MIX,
 ) {
+    val hasCurve: Boolean get() = curve != FLAT_CURVE
+    val hasMix: Boolean get() = mixer.any { it != 0f }
     val isIdentity: Boolean get() = this == Tone(filterAmount = filterAmount) || this == Tone()
 
     /** True when only plain colour maths is needed (no per-pixel curves). */
     val matrixOnly: Boolean
-        get() = highlights == 0f && shadows == 0f && vibrance == 0f && fade == 0f && sharpen == 0f
+        get() = highlights == 0f && shadows == 0f && vibrance == 0f && fade == 0f && sharpen == 0f &&
+            clarity == 0f && dehaze == 0f && !hasCurve && !hasMix
 
     fun get(key: String): Float = when (key) {
         "exposure" -> exposure; "brightness" -> brightness; "contrast" -> contrast
         "highlights" -> highlights; "shadows" -> shadows; "saturation" -> saturation
         "vibrance" -> vibrance; "warmth" -> warmth; "tint" -> tint; "fade" -> fade
-        "sharpen" -> sharpen; "vignette" -> vignette; "grain" -> grain
+        "sharpen" -> sharpen; "vignette" -> vignette; "grain" -> grain; "clarity" -> clarity; "dehaze" -> dehaze
         else -> 0f
     }
 
@@ -119,7 +130,35 @@ data class Tone(
         "highlights" -> copy(highlights = v); "shadows" -> copy(shadows = v); "saturation" -> copy(saturation = v)
         "vibrance" -> copy(vibrance = v); "warmth" -> copy(warmth = v); "tint" -> copy(tint = v); "fade" -> copy(fade = v)
         "sharpen" -> copy(sharpen = v); "vignette" -> copy(vignette = v); "grain" -> copy(grain = v)
+        "clarity" -> copy(clarity = v); "dehaze" -> copy(dehaze = v)
         else -> this
+    }
+
+    companion object {
+        val FLAT_CURVE: List<Float> = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+        val NO_MIX: List<Float> = List(24) { 0f }
+    }
+}
+
+/** A colour the mixer can change on its own: its name and place on the colour wheel. */
+class MixerColour(val name: String, val hue: Float, val argb: Int)
+
+val mixerColours = listOf(
+    MixerColour("Red", 0f, 0xFFF2413B.toInt()), MixerColour("Orange", 30f, 0xFFF7923A.toInt()),
+    MixerColour("Yellow", 58f, 0xFFF5DE3D.toInt()), MixerColour("Green", 115f, 0xFF45C955.toInt()),
+    MixerColour("Aqua", 180f, 0xFF34CFCF.toInt()), MixerColour("Blue", 222f, 0xFF3B73F2.toInt()),
+    MixerColour("Purple", 272f, 0xFF9150F0.toInt()), MixerColour("Pink", 322f, 0xFFF04FB0.toInt()),
+)
+
+/** How bright the wider area around each spot is, for Clarity: a small blurred copy of the photo's light. */
+class LightMap(val mask: Mask) {
+    companion object {
+        /** From a small copy (about 300 pixels long) of the photo. */
+        fun of(px: IntArray, w: Int, h: Int): LightMap {
+            val v = FloatArray(w * h) { val c = px[it]; (((c shr 16) and 255) * 0.2126f + ((c shr 8) and 255) * 0.7152f + (c and 255) * 0.0722f) / 255f }
+            repeat(2) { FocusMath.box(v, w, h, max(1, max(w, h) / 45)) }
+            return LightMap(Mask(w, h, v))
+        }
     }
 }
 
@@ -137,6 +176,8 @@ val adjustments = listOf(
     Adjustment("warmth", "Warmth", videoToo = true),
     Adjustment("tint", "Tint", videoToo = true),
     Adjustment("fade", "Fade", twoWay = false),
+    Adjustment("clarity", "Clarity"),
+    Adjustment("dehaze", "Dehaze"),
     Adjustment("sharpen", "Sharpen", twoWay = false),
     Adjustment("vignette", "Vignette"),
     Adjustment("grain", "Grain", twoWay = false),
@@ -173,8 +214,11 @@ data class EditDoc(
     val tone: Tone = Tone(),
     val strokes: List<Stroke> = emptyList(),
     val texts: List<TextItem> = emptyList(),
+    /** Things erased, oldest first. */
+    val heals: List<Heal> = emptyList(),
+    val focus: Focus = Focus(),
 ) {
-    val isUnchanged: Boolean get() = this == EditDoc()
+    val isUnchanged: Boolean get() = copy(focus = if (focus.isOn) focus else Focus()) == EditDoc()
 }
 
 /** A filter: a colour matrix plus optional tone changes, blended in by strength. */
@@ -486,14 +530,76 @@ object ColorMath {
         return t * t * (3f - 2f * t)
     }
 
-    /** Applies [t]'s colour work to ARGB [px] in place (vignette and grain are drawn later). */
-    fun apply(px: IntArray, w: Int, h: Int, t: Tone) {
+    /** The curve as 256 steps: smooth through its five points and never bending back on itself. */
+    fun curveTable(p: List<Float>): FloatArray {
+        val d = FloatArray(4) { (p[it + 1] - p[it]) * 4f }
+        val m = FloatArray(5)
+        m[0] = d[0]; m[4] = d[3]
+        for (i in 1..3) m[i] = if (d[i - 1] * d[i] <= 0f) 0f else 2f * d[i - 1] * d[i] / (d[i - 1] + d[i])
+        return FloatArray(256) { k ->
+            val x = k / 255f * 4f
+            val i = min(3, x.toInt()); val t = x - i
+            val t2 = t * t; val t3 = t2 * t
+            ((2 * t3 - 3 * t2 + 1) * p[i] + (t3 - 2 * t2 + t) * m[i] / 4f + (3 * t2 - 2 * t3) * p[i + 1] + (t3 - t2) * m[i + 1] / 4f).coerceIn(0f, 1f)
+        }
+    }
+
+    /** Changes one colour (r, g, b in 0..1, in place) by the mixer's settings for its hue. */
+    fun mix(c: FloatArray, mixer: List<Float>) {
+        val mx = max(c[0], max(c[1], c[2])); val mn = min(c[0], min(c[1], c[2]))
+        val d = mx - mn
+        if (d < 0.004f) return
+        var hue = when (mx) {
+            c[0] -> 60f * (((c[1] - c[2]) / d + 6f) % 6f)
+            c[1] -> 60f * ((c[2] - c[0]) / d + 2f)
+            else -> 60f * ((c[0] - c[1]) / d + 4f)
+        }
+        // Between two neighbouring colours, take some of each.
+        var i = mixerColours.lastIndex
+        for (k in mixerColours.indices) if (hue >= mixerColours[k].hue) i = k
+        val j = (i + 1) % mixerColours.size
+        val from = mixerColours[i].hue
+        val to = if (j == 0) 360f else mixerColours[j].hue
+        val f = smooth(0f, 1f, (hue - from) / (to - from))
+        fun v(o: Int) = mixer[i * 3 + o] * (1 - f) + mixer[j * 3 + o] * f
+        val dh = v(0); val ds = v(1); val dl = v(2)
+        if (dh == 0f && ds == 0f && dl == 0f) return
+        val sat = d / max(mx, 0.001f)
+        hue = (hue + dh * 32f + 360f) % 360f
+        // Near-grey pixels hardly change, so skin and shadows don't turn blotchy.
+        val sure = min(1f, sat * 3f)
+        val s2 = (sat * (1f + ds * (if (ds > 0) 0.9f else 1f))).coerceIn(0f, 1f)
+        val v2 = (mx * (1f + dl * 0.55f * sure)).coerceIn(0f, 1f)
+        val h6 = hue / 60f
+        val k = h6.toInt() % 6; val q = h6 - h6.toInt()
+        val a = v2 * (1 - s2); val b = v2 * (1 - s2 * q); val e = v2 * (1 - s2 * (1 - q))
+        when (k) {
+            0 -> { c[0] = v2; c[1] = e; c[2] = a }
+            1 -> { c[0] = b; c[1] = v2; c[2] = a }
+            2 -> { c[0] = a; c[1] = v2; c[2] = e }
+            3 -> { c[0] = a; c[1] = b; c[2] = v2 }
+            4 -> { c[0] = e; c[1] = a; c[2] = v2 }
+            else -> { c[0] = v2; c[1] = a; c[2] = b }
+        }
+    }
+
+    /**
+     * Applies [t]'s colour work to ARGB [px] in place (vignette and grain are drawn later).
+     * [px] may be some rows of a taller photo: it starts at row [y0] of [fullH].
+     * [light] is needed for Clarity.
+     */
+    fun apply(px: IntArray, w: Int, h: Int, t: Tone, light: LightMap? = null, y0: Int = 0, fullH: Int = h) {
         if (t.sharpen > 0f) sharpen(px, w, h, t.sharpen)
         val preset = filterById(t.filter)
         val fade = t.fade + (preset?.fade ?: 0f) * t.filterAmount
         val m = matrix(t)
         val identity = m.contentEquals(identity())
-        val curves = t.highlights != 0f || t.shadows != 0f || t.vibrance != 0f || fade != 0f
+        val curves = t.highlights != 0f || t.shadows != 0f || t.vibrance != 0f || fade != 0f ||
+            t.dehaze != 0f || t.hasCurve || t.hasMix || (t.clarity != 0f && light != null)
+        val clarity = if (light != null) t.clarity else 0f
+        val table = if (t.hasCurve) curveTable(t.curve) else null
+        val mixer = if (t.hasMix) t.mixer else null
+        val rgb = FloatArray(3)
         if (identity && !curves) return
         val m0 = m[0]; val m1 = m[1]; val m2 = m[2]; val m4 = m[4]
         val m5 = m[5]; val m6 = m[6]; val m7 = m[7]; val m9 = m[9]
@@ -505,6 +611,9 @@ object ColorMath {
             var r = ((c shr 16) and 255).toFloat()
             var g = ((c shr 8) and 255).toFloat()
             var b = (c and 255).toFloat()
+            // How far this spot stands out from the area around it.
+            val stand = if (clarity == 0f) 0f
+            else (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f - light!!.mask.at((i % w + 0.5f) / w, (y0 + i / w + 0.5f) / fullH)
             if (!identity) {
                 val nr = m0 * r + m1 * g + m2 * b + m4
                 val ng = m5 * r + m6 * g + m7 * b + m9
@@ -513,6 +622,21 @@ object ColorMath {
             }
             if (curves) {
                 r = r.coerceIn(0f, 255f) / 255f; g = g.coerceIn(0f, 255f) / 255f; b = b.coerceIn(0f, 255f) / 255f
+                if (t.dehaze != 0f) {
+                    // Haze lifts the darks and washes colour out; take that away (or add it).
+                    val veil = 0.2f * t.dehaze
+                    val k = 1f / (1f - veil)
+                    r = (r - veil * 0.9f) * k; g = (g - veil * 0.9f) * k; b = (b - veil * 0.9f) * k
+                    val l = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                    val s = 1f + 0.25f * t.dehaze
+                    r = (l + (r - l) * s).coerceIn(0f, 1f); g = (l + (g - l) * s).coerceIn(0f, 1f); b = (l + (b - l) * s).coerceIn(0f, 1f)
+                }
+                if (clarity != 0f) {
+                    val l = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                    // Strongest in the middle tones, so nothing clips.
+                    val add = clarity * stand * (if (clarity > 0) 1.1f else 0.75f) * (1f - (2f * l - 1f) * (2f * l - 1f)).coerceAtLeast(0f)
+                    r = (r + add).coerceIn(0f, 1f); g = (g + add).coerceIn(0f, 1f); b = (b + add).coerceIn(0f, 1f)
+                }
                 if (hi != 0f || sh != 0f) {
                     val l = 0.2126f * r + 0.7152f * g + 0.0722f * b
                     var nl = l
@@ -537,6 +661,16 @@ object ColorMath {
                     val l = 0.2126f * r + 0.7152f * g + 0.0722f * b
                     val k = 1f + vib * (1f - sat).coerceIn(0f, 1f) * (if (vib > 0) 1.1f else 1f)
                     r = l + (r - l) * k; g = l + (g - l) * k; b = l + (b - l) * k
+                }
+                if (mixer != null) {
+                    rgb[0] = r.coerceIn(0f, 1f); rgb[1] = g.coerceIn(0f, 1f); rgb[2] = b.coerceIn(0f, 1f)
+                    mix(rgb, mixer)
+                    r = rgb[0]; g = rgb[1]; b = rgb[2]
+                }
+                if (table != null) {
+                    r = table[(r * 255f + 0.5f).toInt().coerceIn(0, 255)]
+                    g = table[(g * 255f + 0.5f).toInt().coerceIn(0, 255)]
+                    b = table[(b * 255f + 0.5f).toInt().coerceIn(0, 255)]
                 }
                 if (fade != 0f) {
                     val lift = 0.11f * fade
@@ -647,6 +781,13 @@ val filterPresets: List<FilterPreset> = listOf(
     FilterPreset("vintage", "Vintage",
         ColorMath.concat(ColorMath.scale(1.08f, 1.0f, 0.82f), ColorMath.blend(lum(1.07f, 0.95f, 0.78f), 0.45f)), fade = 0.35f, vignette = 0.3f),
     FilterPreset("drama", "Drama", ColorMath.concat(ColorMath.contrast(1.38f), ColorMath.saturation(0.82f)), vignette = 0.35f),
+    FilterPreset("portra", "Portra", ColorMath.concat(ColorMath.scale(1.06f, 1.01f, 0.93f), ColorMath.concat(ColorMath.contrast(0.95f, 7f), ColorMath.saturation(1.08f))), fade = 0.18f),
+    FilterPreset("chrome", "Chrome", ColorMath.concat(ColorMath.contrast(1.18f), ColorMath.concat(ColorMath.scale(0.99f, 1.01f, 1.03f), ColorMath.saturation(0.78f)))),
+    FilterPreset("cyber", "Cyber", ColorMath.concat(ColorMath.contrast(1.15f), m(
+        1.1f, -0.05f, 0.18f, 0f, 4f, -0.06f, 0.92f, 0.16f, 0f, 0f, 0.1f, 0.05f, 1.2f, 0f, 10f, 0f, 0f, 0f, 1f, 0f,
+    )), vignette = 0.2f),
+    FilterPreset("dusk", "Dusk", ColorMath.concat(ColorMath.scale(1.08f, 0.94f, 1.08f), ColorMath.contrast(1.04f, -8f)), fade = 0.1f, vignette = 0.2f),
+    FilterPreset("mint", "Mint", ColorMath.concat(ColorMath.scale(0.95f, 1.06f, 1.02f), ColorMath.concat(ColorMath.contrast(0.94f, 9f), ColorMath.saturation(0.9f))), fade = 0.2f),
     FilterPreset("mono", "Mono", lum(1f, 1f, 1f)),
     FilterPreset("noir", "Noir", ColorMath.concat(ColorMath.contrast(1.45f, -6f), lum(1f, 1f, 1f)), vignette = 0.4f),
     FilterPreset("silver", "Silver", ColorMath.concat(ColorMath.contrast(0.92f, 10f), lum(1f, 1f, 1.02f)), fade = 0.25f),

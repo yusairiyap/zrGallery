@@ -46,6 +46,8 @@ class ZrApp : Application(), ImageLoaderFactory {
         private set
     lateinit var stickers: com.zr.zr_gallery.data.StickerStore
         private set
+    lateinit var insights: com.zr.zr_gallery.data.Insights
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -56,6 +58,13 @@ class ZrApp : Application(), ImageLoaderFactory {
         ownFolders = OwnFolders(this, files, settings)
         backup = Backup(this, settings)
         stickers = com.zr.zr_gallery.data.StickerStore(this)
+        insights = com.zr.zr_gallery.data.Insights(this, repo, settings)
+        // The smart index works while the app is on screen, and in a job while the phone charges.
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = insights.screenOn()
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = insights.screenOff()
+        })
+        com.zr.zr_gallery.data.SmartScanJob.schedule(this, settings.smartOn || settings.smartPlace)
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

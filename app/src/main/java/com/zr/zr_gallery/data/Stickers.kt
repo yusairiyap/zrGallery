@@ -17,20 +17,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** A sticker made in the sticker maker: a transparent PNG kept inside the app. */
+/** A sticker made in the sticker maker: a transparent PNG kept inside the app. Animated ones also have a WebP that moves. */
 data class Sticker(
     val id: String,
     val name: String,
     val createdAt: Long,
     val width: Int,
     val height: Int,
+    val animated: Boolean = false,
 ) {
     /** Height / width, used to size the sticker from its width. */
     val aspect: Float get() = if (width > 0 && height > 0) height.toFloat() / width else 1f
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("createdAt", createdAt)
-        .put("w", width).put("h", height)
+        .put("w", width).put("h", height).put("animated", animated)
 
     companion object {
         fun fromJson(j: JSONObject) = Sticker(
@@ -39,6 +40,7 @@ data class Sticker(
             createdAt = j.optLong("createdAt", 0L),
             width = j.optInt("w", 0),
             height = j.optInt("h", 0),
+            animated = j.optBoolean("animated", false),
         )
     }
 }
@@ -172,6 +174,8 @@ class StickerStore(private val context: Context) {
     private fun savePlacements() = Store.put(prefs, "stickerPlacements", JSONArray(placements.map { it.toJson() }).toString())
 
     fun file(id: String) = File(dir, "$id.png")
+    /** The moving picture of an animated sticker, ready for WhatsApp. */
+    fun animatedFile(id: String) = File(dir, "$id.webp")
     fun sticker(id: String) = library.firstOrNull { it.id == id }
 
     // ---- Settings ----
@@ -191,6 +195,18 @@ class StickerStore(private val context: Context) {
     suspend fun add(png: ByteArray, name: String, width: Int, height: Int): Sticker = withContext(Dispatchers.IO) {
         val s = Sticker(newId(), name, System.currentTimeMillis(), width, height)
         file(s.id).writeBytes(png)
+        withContext(Dispatchers.Main) {
+            library = listOf(s) + library
+            saveLibrary()
+        }
+        s
+    }
+
+    /** Keeps an animated sticker: [webp] moves, [poster] is the still for places that can't. */
+    suspend fun addAnimated(webp: ByteArray, poster: ByteArray, name: String, width: Int, height: Int): Sticker = withContext(Dispatchers.IO) {
+        val s = Sticker(newId(), name, System.currentTimeMillis(), width, height, animated = true)
+        animatedFile(s.id).writeBytes(webp)
+        file(s.id).writeBytes(poster)
         withContext(Dispatchers.Main) {
             library = listOf(s) + library
             saveLibrary()
@@ -226,7 +242,7 @@ class StickerStore(private val context: Context) {
         placements = placements.filterNot { it.stickerId == id }
         saveLibrary(); savePlacements()
         StickerBitmaps.forget(id)
-        try { file(id).delete() } catch (_: Exception) {}
+        try { file(id).delete(); animatedFile(id).delete() } catch (_: Exception) {}
         try { File(dir, "$id.project").deleteRecursively() } catch (_: Exception) {}
     }
 

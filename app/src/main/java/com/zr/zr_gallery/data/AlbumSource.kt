@@ -1,7 +1,37 @@
 package com.zr.zr_gallery.data
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.CameraFront
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.Chair
+import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.ChildCare
+import androidx.compose.material.icons.rounded.CrueltyFree
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
@@ -20,6 +50,9 @@ import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.zr.zr_gallery.ZrApp
+import com.zr.zr_gallery.model.AutoAlbum
+import com.zr.zr_gallery.model.Category
 import com.zr.zr_gallery.model.CustomAlbum
 import java.util.Calendar
 
@@ -43,6 +76,9 @@ data class AlbumSource(
 ) {
     val isCustom: Boolean get() = customId != null
     val isFolder: Boolean get() = !isSmart && customId == null
+
+    /** Filled by the smart index, so single items can be taken out when it was wrong. */
+    val isGuess: Boolean get() = id.startsWith("smart:cat:") || id.startsWith("auto:") || id == "smart:creative"
 
     /**
      * The items, in the order Settings picks (custom albums keep theirs).
@@ -85,7 +121,7 @@ data class AlbumSource(
          * hidden from the album list is left out, so a hidden album never
          * shows up again inside Videos, Recent and the rest.
          */
-        private fun visible(lib: Library, s: AppSettings): List<MediaItem> {
+        fun visible(lib: Library, s: AppSettings): List<MediaItem> {
             val vault = s.hiddenAlbums
             val listHidden = s.listHiddenAlbums
             if (vault.isEmpty() && listHidden.isEmpty()) return lib.all
@@ -179,6 +215,68 @@ data class AlbumSource(
 
         fun bigFiles() = smart("smart:big", "Large files", Icons.Rounded.SdStorage, "kinds") {
             it.size >= 52_428_800
+        }
+
+        // ---- Filled by the smart index ----
+
+        private fun guess(id: String, name: String, icon: ImageVector, group: String, ids: (SmartIndex) -> Set<String>) = AlbumSource(
+            id = id, name = name, icon = icon, isSmart = true, group = group,
+            pick = { lib, s ->
+                val inside = ids(ZrApp.instance.insights.index.value)
+                val out = s.notIn[id].orEmpty()
+                if (inside.isEmpty()) emptyList() else visible(lib, s).filter { it.key in inside && it.key !in out }
+            },
+        )
+
+        /** Photos and videos of one kind of thing, like cars or food. */
+        fun category(c: Category) = guess("smart:cat:${c.id}", c.name, categoryIcon(c.id), "things") { it.members[c.id].orEmpty() }
+
+        /** The best photos and videos for collages, frames and edits. */
+        fun creative() = guess("smart:creative", "Creative picks", Icons.Rounded.AutoAwesome, "picked") { it.creative }
+
+        /** A trip, a busy day or a town. */
+        fun auto(a: AutoAlbum): AlbumSource {
+            val ids by lazy { a.ids.toSet() }
+            val icon = when (a.kind) { "trip" -> Icons.Rounded.Luggage; "event" -> Icons.Rounded.Celebration; else -> Icons.Rounded.Place }
+            return guess(a.id, a.name, icon, a.kind) { ids }
+        }
+
+        /** A saved search: fills itself with whatever matches now. */
+        fun search(q: SavedSearch) = AlbumSource(
+            id = "search:${q.id}", name = q.name, icon = Icons.Rounded.Search, isSmart = true, group = "searches",
+            pick = { lib, s ->
+                val ids = Finder.ids(q.query, lib, ZrApp.instance.insights.index.value, s)
+                if (ids.isEmpty()) emptyList() else visible(lib, s).filter { it.key in ids }
+            },
+        )
+
+        fun categoryIcon(id: String): ImageVector = when (id) {
+            "people" -> Icons.Rounded.Person
+            "selfies" -> Icons.Rounded.CameraFront
+            "groups" -> Icons.Rounded.Groups
+            "kids" -> Icons.Rounded.ChildCare
+            "pets" -> Icons.Rounded.Pets
+            "animals" -> Icons.Rounded.CrueltyFree
+            "food" -> Icons.Rounded.Restaurant
+            "vehicles" -> Icons.Rounded.DirectionsCar
+            "transport" -> Icons.Rounded.Flight
+            "buildings" -> Icons.Rounded.LocationCity
+            "rooms" -> Icons.Rounded.Chair
+            "beach" -> Icons.Rounded.BeachAccess
+            "mountains" -> Icons.Rounded.Terrain
+            "sky" -> Icons.Rounded.WbTwilight
+            "plants" -> Icons.Rounded.LocalFlorist
+            "snow" -> Icons.Rounded.AcUnit
+            "events" -> Icons.Rounded.Celebration
+            "sports" -> Icons.Rounded.SportsSoccer
+            "fashion" -> Icons.Rounded.Checkroom
+            "art" -> Icons.Rounded.Brush
+            "tech" -> Icons.Rounded.Devices
+            "night" -> Icons.Rounded.NightsStay
+            "documents" -> Icons.Rounded.Description
+            "receipts" -> Icons.Rounded.ReceiptLong
+            "ids" -> Icons.Rounded.Badge
+            else -> Icons.Rounded.TextFields
         }
 
         /** Items the user hid; shown only inside the vault. */

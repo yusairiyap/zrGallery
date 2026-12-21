@@ -12,6 +12,9 @@ import com.zr.zr_gallery.model.moved
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** A search kept as an album. */
+data class SavedSearch(val id: String, val name: String, val query: String)
+
 /**
  * Everything the user can change, saved on the phone.
  *
@@ -94,6 +97,29 @@ class AppSettings(context: Context) {
     /** Show the Folders group on the Albums tab. Off shows My albums only. */
     var showFolders by mutableStateOf(true); private set
 
+    // ---- Smart features: everything here works on the phone only ----
+    /** Look at photos and videos to sort and search them by what is in them. */
+    var smartOn by mutableStateOf(false); private set
+    /** Read words in photos (documents, receipts, signs). */
+    var smartText by mutableStateOf(true); private set
+    /** Count faces (people, selfies, groups). It never works out who somebody is. */
+    var smartFaces by mutableStateOf(true); private set
+    /** Read where photos were taken, for the map and places. */
+    var smartPlace by mutableStateOf(false); private set
+    /** Only look at photos while the phone charges. */
+    var smartCharging by mutableStateOf(false); private set
+    /** Make albums for trips, busy days and places. */
+    var autoAlbums by mutableStateOf(true); private set
+    /** Pick the photos and videos that suit collages and frames best. */
+    var creativePicks by mutableStateOf(true); private set
+    /** Searches kept as albums that fill themselves. */
+    var savedSearches by mutableStateOf<List<SavedSearch>>(emptyList()); private set
+    var recentSearches by mutableStateOf<List<String>>(emptyList()); private set
+    /** Smart album id to the items the user said don't belong in it. */
+    var notIn by mutableStateOf<Map<String, Set<String>>>(emptyMap()); private set
+    /** Made-up albums the user doesn't want to see. */
+    var hiddenAuto by mutableStateOf<Set<String>>(emptySet()); private set
+
     init {
         read()
     }
@@ -162,6 +188,22 @@ class AppSettings(context: Context) {
         videoSwipePages = bool("videoSwipePages", true)
         font = string("font") ?: "outfit"
         showFolders = bool("showFolders", true)
+        smartOn = bool("smartOn", false)
+        smartText = bool("smartText", true)
+        smartFaces = bool("smartFaces", true)
+        smartPlace = bool("smartPlace", false)
+        smartCharging = bool("smartCharging", false)
+        autoAlbums = bool("autoAlbums", true)
+        creativePicks = bool("creativePicks", true)
+        savedSearches = jsonList("savedSearches") { SavedSearch(it.getString("id"), it.getString("name"), it.getString("query")) }
+        recentSearches = list("recentSearches")
+        notIn = try {
+            val j = JSONObject(string("notIn") ?: "{}")
+            j.keys().asSequence().associateWith { k -> j.getJSONArray(k).let { a -> (0 until a.length()).mapTo(HashSet()) { a.getString(it) } } }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        hiddenAuto = list("hiddenAuto").toSet()
     }
 
     private fun <T> jsonList(key: String, parse: (JSONObject) -> T): List<T> {
@@ -450,6 +492,69 @@ class AppSettings(context: Context) {
         }
     }
 
+    // ---- Smart features ----
+
+    @JvmName("changeSmartOn")
+    fun setSmartOn(v: Boolean) { smartOn = v; put("smartOn", v); smartChanged() }
+    @JvmName("changeSmartText")
+    fun setSmartText(v: Boolean) { smartText = v; put("smartText", v); smartChanged() }
+    @JvmName("changeSmartFaces")
+    fun setSmartFaces(v: Boolean) { smartFaces = v; put("smartFaces", v); smartChanged() }
+    @JvmName("changeSmartPlace")
+    fun setSmartPlace(v: Boolean) { smartPlace = v; put("smartPlace", v); smartChanged() }
+    @JvmName("changeSmartCharging")
+    fun setSmartCharging(v: Boolean) { smartCharging = v; put("smartCharging", v); smartChanged() }
+    @JvmName("changeAutoAlbums")
+    fun setAutoAlbums(v: Boolean) { autoAlbums = v; put("autoAlbums", v); smartChanged() }
+    @JvmName("changeCreativePicks")
+    fun setCreativePicks(v: Boolean) { creativePicks = v; put("creativePicks", v); smartChanged() }
+
+    private fun smartChanged() = com.zr.zr_gallery.ZrApp.instance.insights.settingsChanged()
+
+    fun saveSearch(name: String, query: String): SavedSearch {
+        val s = SavedSearch(System.currentTimeMillis().toString(36), name, query)
+        savedSearches = savedSearches + s
+        saveSearches()
+        return s
+    }
+
+    fun renameSearch(id: String, name: String) {
+        savedSearches = savedSearches.map { if (it.id == id) it.copy(name = name) else it }
+        saveSearches()
+    }
+
+    fun deleteSearch(id: String) {
+        savedSearches = savedSearches.filterNot { it.id == id }
+        saveSearches()
+    }
+
+    private fun saveSearches() =
+        put("savedSearches", JSONArray(savedSearches.map { JSONObject().put("id", it.id).put("name", it.name).put("query", it.query) }).toString())
+
+    fun addRecentSearch(query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        recentSearches = (listOf(q) + recentSearches.filterNot { it.equals(q, ignoreCase = true) }).take(10)
+        put("recentSearches", recentSearches)
+    }
+
+    fun clearRecentSearches() { recentSearches = emptyList(); put("recentSearches", recentSearches) }
+
+    /** Takes [ids] out of a smart album for good, or puts them back. */
+    fun setNotIn(albumId: String, ids: Collection<String>, out: Boolean) {
+        val old = notIn[albumId].orEmpty()
+        val now = if (out) old + ids else old - ids.toSet()
+        notIn = if (now.isEmpty()) notIn - albumId else notIn + (albumId to now)
+        put("notIn", JSONObject(notIn.mapValues { JSONArray(it.value.toList()) }).toString())
+    }
+
+    fun setAutoHidden(albumId: String, hidden: Boolean) {
+        hiddenAuto = if (hidden) hiddenAuto + albumId else hiddenAuto - albumId
+        put("hiddenAuto", hiddenAuto.toList())
+    }
+
+    fun showAllAuto() { hiddenAuto = emptySet(); put("hiddenAuto", emptyList<String>()) }
+
     // ---- Backup ----
 
     /** Every saved setting, ready for JSON. */
@@ -469,6 +574,7 @@ class AppSettings(context: Context) {
             }
         }
         read()
+        smartChanged()
     }
 
     companion object {
@@ -486,6 +592,8 @@ class AppSettings(context: Context) {
             "myOrder", "myFolders", "pinnedAlbums", "glassBlur", "softEdges", "videoNoBlur", "hqBackgrounds", "tileRadius", "tileSpacing", "collageFolderId",
             "snapFolderId", "albumPaneWidth", "accentColor", "appBackground",
             "videoSwipeCloses", "videoSwipePages", "font", "showFolders",
+            "smartOn", "smartText", "smartFaces", "smartPlace", "smartCharging", "autoAlbums", "creativePicks",
+            "savedSearches", "recentSearches", "notIn", "hiddenAuto",
         )
     }
 }
