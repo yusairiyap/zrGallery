@@ -18,7 +18,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoAlbum
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import com.zr.zr_gallery.data.AlbumSource
 import com.zr.zr_gallery.data.ScanProgress
 import com.zr.zr_gallery.ui.common.app
 import com.zr.zr_gallery.ui.glass.Glass
+import com.zr.zr_gallery.ui.glass.GlassIconButton
 import com.zr.zr_gallery.ui.glass.IconTile
 import com.zr.zr_gallery.ui.glass.Overlays
 import com.zr.zr_gallery.ui.glass.SheetAction
@@ -94,16 +97,38 @@ fun rememberProgress(): ScanProgress {
     return p
 }
 
-/** "Looking through your photos" with a bar. Draws nothing when there is nothing to do. */
+/** "Looking through your photos" with a bar, Pause and Stop. Draws nothing when there is nothing to do. */
 @Composable
 fun ScanLine(modifier: Modifier = Modifier) {
     val p = rememberProgress()
-    if (!p.running && p.waiting == null) return
+    val s = app.settings
+    val overlays = com.zr.zr_gallery.ui.glass.LocalOverlays.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val paused = s.smartHold == "paused" && p.done < p.total && (s.smartOn || s.smartPlace)
+    val long = p.running && p.total - p.done > com.zr.zr_gallery.data.Insights.LONG
+    // The first long look is the moment a notification starts to make sense.
+    androidx.compose.runtime.LaunchedEffect(long) {
+        if (long && android.os.Build.VERSION.SDK_INT >= 33 && !s.askedNotify) {
+            s.noteAskedNotify()
+            com.zr.zr_gallery.data.ActivityBridge.requestPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    if (!paused && (s.smartHold.isNotEmpty() || !p.running && p.waiting == null)) return
     Column(modifier.fillMaxWidth()) {
-        Text(
-            (p.waiting ?: "Looking through your photos") + " · ${p.done} of ${p.total}",
-            color = Ink.muted, fontSize = 13.sp,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (paused) "Paused" else p.waiting ?: "Looking through your photos", color = Ink.onGlass, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(p.text(), color = Ink.muted, fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            GlassIconButton(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) "Resume" else "Pause", { s.changeSmartHold(if (paused) "" else "paused") }, size = 40.dp)
+            Spacer(Modifier.width(8.dp))
+            GlassIconButton(Icons.Rounded.Close, "Stop", {
+                scope.launch {
+                    if (overlays.confirm("Stop looking through photos?", "What was found so far stays. Carry on any time in Settings, Smart features.", "Stop")) s.changeSmartHold("stopped")
+                }
+            }, size = 40.dp)
+        }
         Spacer(Modifier.height(6.dp))
         LinearProgressIndicator(
             progress = { if (p.total > 0) p.done.toFloat() / p.total else 0f },

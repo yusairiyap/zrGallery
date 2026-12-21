@@ -64,7 +64,7 @@ class ZrApp : Application(), ImageLoaderFactory {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = insights.screenOn()
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = insights.screenOff()
         })
-        com.zr.zr_gallery.data.SmartScanJob.schedule(this, settings.smartOn || settings.smartPlace)
+        com.zr.zr_gallery.data.SmartScanJob.schedule(this, (settings.smartOn || settings.smartPlace) && settings.smartHold.isEmpty())
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

@@ -98,6 +98,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.Icon
@@ -984,6 +985,9 @@ private fun SmartItems() {
     val index = com.zr.zr_gallery.ui.common.rememberSmart()
     SwitchRow(Icons.Rounded.AutoAwesome, "Look at my photos", "Sorts photos and videos by what is in them, so you can search and get smart albums", s.smartOn, s::setSmartOn)
     com.zr.zr_gallery.ui.smart.ScanLine(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    if (s.smartHold == "stopped" && (s.smartOn || s.smartPlace)) SettingRow(
+        Icons.Rounded.PlayArrow, "Carry on looking", "Stopped. New photos are not sorted until you start it again.", onClick = { s.changeSmartHold("") },
+    )
     if (s.smartOn) {
         SwitchRow(Icons.Rounded.TextFields, "Read words in photos", "Finds documents, receipts and IDs, and lets you search for text", s.smartText, s::setSmartText)
         SwitchRow(Icons.Rounded.Face, "Count faces", "For people, selfies and group photos. It never works out who somebody is.", s.smartFaces, s::setSmartFaces)
@@ -997,7 +1001,7 @@ private fun SmartItems() {
     }
     SwitchRow(Icons.Rounded.EventNote, "Automatic albums", "Trips, big days and places, made from dates and locations", s.autoAlbums, s::setAutoAlbums)
     if (s.hiddenAuto.isNotEmpty()) SettingRow(Icons.Rounded.Visibility, "Show hidden smart albums", "${s.hiddenAuto.size} hidden", onClick = { s.showAllAuto() })
-    if (index.insights.isNotEmpty()) SettingRow(Icons.Rounded.DeleteSweep, "Forget what was found", "${index.insights.size} photos and videos looked at", onClick = {
+    if (index.insights.isNotEmpty()) SettingRow(Icons.Rounded.DeleteSweep, "Forget what was found", "${index.insights.size} photos and videos looked at, using ${com.zr.zr_gallery.data.formatSize(app.insights.size())}", onClick = {
         scope.launch {
             if (overlays.confirm("Forget what was found?", "Your photos stay. Smart features start again from the beginning, or stay empty if they are off.", "Forget")) {
                 app.insights.clear()

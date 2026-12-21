@@ -108,6 +108,10 @@ class AppSettings(context: Context) {
     var smartPlace by mutableStateOf(false); private set
     /** Only look at photos while the phone charges. */
     var smartCharging by mutableStateOf(false); private set
+    /** "" while the phone may look through photos, "paused", or "stopped" until started again in Settings. */
+    var smartHold by mutableStateOf(""); private set
+    /** True once asked for the notification of a long look. */
+    var askedNotify = false; private set
     /** Make albums for trips, busy days and places. */
     var autoAlbums by mutableStateOf(true); private set
     /** Pick the photos and videos that suit collages and frames best. */
@@ -193,6 +197,8 @@ class AppSettings(context: Context) {
         smartFaces = bool("smartFaces", true)
         smartPlace = bool("smartPlace", false)
         smartCharging = bool("smartCharging", false)
+        smartHold = prefs.getString("smartHold", null) ?: ""
+        askedNotify = bool("askedNotify", false)
         autoAlbums = bool("autoAlbums", true)
         creativePicks = bool("creativePicks", true)
         savedSearches = jsonList("savedSearches") { SavedSearch(it.getString("id"), it.getString("name"), it.getString("query")) }
@@ -495,13 +501,18 @@ class AppSettings(context: Context) {
     // ---- Smart features ----
 
     @JvmName("changeSmartOn")
-    fun setSmartOn(v: Boolean) { smartOn = v; put("smartOn", v); smartChanged() }
+    fun setSmartOn(v: Boolean) { smartOn = v; put("smartOn", v); if (v) letGo(); smartChanged() }
     @JvmName("changeSmartText")
     fun setSmartText(v: Boolean) { smartText = v; put("smartText", v); smartChanged() }
     @JvmName("changeSmartFaces")
     fun setSmartFaces(v: Boolean) { smartFaces = v; put("smartFaces", v); smartChanged() }
     @JvmName("changeSmartPlace")
-    fun setSmartPlace(v: Boolean) { smartPlace = v; put("smartPlace", v); smartChanged() }
+    fun setSmartPlace(v: Boolean) { smartPlace = v; put("smartPlace", v); if (v) letGo(); smartChanged() }
+    /** Turning a feature on means go, even after a pause or stop. */
+    private fun letGo() { smartHold = ""; put("smartHold", "") }
+    /** Pauses ("paused"), stops ("stopped") or goes on (""). What was found stays. */
+    fun changeSmartHold(v: String) { smartHold = v; put("smartHold", v); smartChanged() }
+    fun noteAskedNotify() { askedNotify = true; put("askedNotify", true) }
     @JvmName("changeSmartCharging")
     fun setSmartCharging(v: Boolean) { smartCharging = v; put("smartCharging", v); smartChanged() }
     @JvmName("changeAutoAlbums")

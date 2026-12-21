@@ -63,7 +63,19 @@ class SmartIndex(
 
 /** How far the look through the library is. */
 @Immutable
-data class ScanProgress(val running: Boolean = false, val done: Int = 0, val total: Int = 0, val waiting: String? = null)
+data class ScanProgress(
+    val running: Boolean = false, val done: Int = 0, val total: Int = 0, val waiting: String? = null,
+    /** A guess at the minutes left, or -1 while it is too early to say. */
+    val minutes: Int = -1,
+) {
+    /** "57 of 9767 · about 40 min left" */
+    fun text(): String = if (total == 0) "Getting ready" else "$done of $total" + when {
+        minutes < 0 || !running -> ""
+        minutes < 2 -> " · almost done"
+        minutes < 90 -> " · about $minutes min left"
+        else -> " · about ${(minutes + 30) / 60} hours left"
+    }
+}
 
 /** The insights in a small database of their own. Never backed up or sent anywhere. */
 private class InsightDb(context: Context) : SQLiteOpenHelper(context, "insights.db", null, 1) {
@@ -161,7 +173,9 @@ class Insights(private val context: Context, private val repo: MediaRepository, 
     val placeNames: PlaceNames by lazy { PlaceNames(context.assets.open("map/places.bin")) }
 
     /** True while the app is on screen. */
-    @Volatile private var onScreen = false
+    @Volatile var onScreen = false
+        private set
+    val isBusy: Boolean get() = job?.isActive == true
 
     init {
         scope.launch {
@@ -189,14 +203,18 @@ class Insights(private val context: Context, private val repo: MediaRepository, 
     fun touch() { dirty.trySend(Unit) }
 
     fun screenOn() { onScreen = true; start() }
-    fun screenOff() { onScreen = false; stop() }
+    fun screenOff() { onScreen = false; if (ScanService.running == null) stop() }
 
     /** Settings changed: apply them now. */
     fun settingsChanged() {
         touch()
         stop()
-        if (onScreen) start()
-        SmartScanJob.schedule(context, settings.smartOn || settings.smartPlace)
+        val on = (settings.smartOn || settings.smartPlace) && settings.smartHold.isEmpty()
+        if (onScreen || ScanService.running != null || settings.smartHold == "paused") start()
+        if (on || settings.smartHold == "stopped" || !settings.smartOn && !settings.smartPlace) {
+            if (ScanService.running == null) ScanService.clear(context)
+        }
+        SmartScanJob.schedule(context, on)
     }
 
     fun hasPlacePermission() =
@@ -230,6 +248,14 @@ class Insights(private val context: Context, private val repo: MediaRepository, 
     fun start() {
         if (job?.isActive == true) return
         if (!settings.smartOn && !settings.smartPlace) return
+        if (settings.smartHold.isNotEmpty()) {
+            // Only count, so the screen can say where it was left.
+            if (settings.smartHold == "paused") scope.launch {
+                val p = plan() ?: return@launch
+                if (settings.smartHold == "paused") _progress.value = ScanProgress(done = p.before, total = p.before + p.left)
+            }
+            return
+        }
         job = scope.launch(quiet) {
             try {
                 // Let the app open smoothly first.
@@ -267,7 +293,28 @@ class Insights(private val context: Context, private val repo: MediaRepository, 
     /** Looks at everything not looked at yet. Returns when done; safe to cancel. */
     suspend fun scan() = oneAtATime.withLock { scanAll() }
 
+    private class Plan(val places: List<MediaItem>, val pictures: List<MediaItem>, val look: Int, items: Int) {
+        val left = (places.map { it.key } + pictures.map { it.key }).toHashSet().size
+        /** Already looked at. */
+        val before = items - left
+    }
+
+    /** What is still to look at, or null while nothing is turned on. */
+    private suspend fun plan(): Plan? {
+        loaded.first { it }
+        val lib = repo.library.first { it.loaded }
+        val want = wanted()
+        if (want == 0) return null
+        val vault = settings.hiddenAlbums; val hidden = settings.hiddenAssets
+        val items = lib.all.filterNot { it.bucketId in vault || it.key in hidden }
+        val look = want and Insight.PLACE.inv()
+        val places = if (want and Insight.PLACE != 0) items.filter { known(it).done and Insight.PLACE == 0 } else emptyList()
+        val pictures = if (look != 0) items.filter { known(it).done and look != look } else emptyList()
+        return Plan(places, pictures, look, items.size)
+    }
+
     private suspend fun scanAll() {
+        if (settings.smartHold.isNotEmpty()) return
         loaded.first { it }
         val lib = repo.library.first { it.loaded }
         // Files that are gone. An empty library more likely means no access right now.
@@ -278,48 +325,64 @@ class Insights(private val context: Context, private val repo: MediaRepository, 
                 gone.forEach { all.remove(it); sorted.remove(it) }
             }
         }
-        val want = wanted()
-        val vault = settings.hiddenAlbums; val hidden = settings.hiddenAssets
-        val items = lib.all.filterNot { it.bucketId in vault || it.key in hidden }
-        val look = want and Insight.PLACE.inv()
-        val places = if (want and Insight.PLACE != 0) items.filter { known(it).done and Insight.PLACE == 0 } else emptyList()
-        val pictures = if (look != 0) items.filter { known(it).done and look != look } else emptyList()
-        val total = places.size + pictures.size
-        if (total == 0) { _progress.value = ScanProgress(done = items.size, total = items.size); return }
-        val before = if (look != 0) items.size - pictures.size else items.size - places.size
-        var done = 0
+        val plan = plan() ?: return
+        val look = plan.look
+        val total = plan.before + plan.left
+        if (plan.left == 0) { _progress.value = ScanProgress(done = total, total = total); return }
+        val slow = plan.pictures.mapTo(HashSet()) { it.key }
+        var done = plan.before
+        var pace = 0.0
+        var timed = 0
         fun report(waiting: String? = null) {
-            _progress.value = ScanProgress(waiting == null, before + done, before + total, waiting)
+            // The average so far says little until a few dozen are done.
+            val minutes = if (timed < 25) -1 else (pace * (total - done) / 60_000).toInt()
+            _progress.value = ScanProgress(waiting == null, done, total, waiting, minutes)
         }
         report()
+        if (plan.left > LONG && onScreen) ScanService.start(context)
 
         // Places are quick to read, so the map fills up first.
-        for (item in places) {
+        for ((n, item) in plan.places.withIndex()) {
             val at = readPlace(context, item)
             val i = known(item)
             keep(i.copy(done = i.done or Insight.PLACE, lat = at?.first ?: Double.NaN, lon = at?.second ?: Double.NaN))
-            done++
-            if (done % 20 == 0) report()
+            // Photos that still get the slower look are counted then.
+            if (item.key !in slow) done++
+            if (n % 20 == 0) report()
             if (!kotlin.coroutines.coroutineContext.isActive) throw CancellationException()
         }
-        if (pictures.isEmpty()) return
+        report()
+        if (plan.pictures.isEmpty()) return
         val eyes = PhotoEyes(context)
         try {
-            for (item in pictures) {
-                while (settings.smartCharging && !charging()) {
-                    report("Waiting for the charger")
+            for (item in plan.pictures) {
+                while (true) {
+                    report(waitFor() ?: break)
                     delay(20_000)
+                    if (waitFor() == null && total - done > LONG && onScreen) ScanService.start(context)
                 }
+                val began = System.nanoTime()
                 val i = known(item)
                 keep(eyes.look(item, i, look and i.done.inv()))
                 done++
-                report()
                 // A short breath keeps the phone cool and the app smooth.
                 delay(15)
+                val took = (System.nanoTime() - began) / 1e6
+                timed++
+                pace += (took - pace) / minOf(timed, 200)
+                report()
             }
         } finally {
             eyes.close()
         }
+    }
+
+    /** Why not to go on right now, or null. */
+    private fun waitFor(): String? {
+        if (charging()) return null
+        if (settings.smartCharging) return "Waiting for the charger"
+        val level = (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        return if (level in 1..14) "Battery low, waiting for the charger" else null
     }
 
     private fun placeOf(i: Insight): Place? {
@@ -366,5 +429,12 @@ class Insights(private val context: Context, private val repo: MediaRepository, 
         _index.value = SmartIndex(insights, cats, members, creative, auto, points, towns)
     }
 
-    private companion object { const val TAG = "Insights" }
+    /** Space the notes take on the phone, in bytes. */
+    fun size(): Long = listOf("insights.db", "insights.db-wal", "insights.db-journal").sumOf { context.getDatabasePath(it).length() }
+
+    companion object {
+        private const val TAG = "Insights"
+        /** With more than this many to go, the look goes on in the background with a notification. */
+        const val LONG = 40
+    }
 }

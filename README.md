@@ -18,7 +18,7 @@ collages and settings.
 | Folders in My albums | Hold a folder and drag it onto My albums (or back onto Folders). The folder stays where it is on the phone. |
 | Collage presets and export | Save a collage as a preset (Collages tab), group presets in folders, and export a collage as a PNG to `Pictures/zrGallery`. Video tiles are exported as their cover frame. |
 | Ready-made albums | Library (Recent, Photos, Videos, Favorites), On this day, then Screenshots, Camera, Downloads, Panoramas, GIFs, Long videos and Large files. Empty ones are hidden and each card shows its count. |
-| Smart features (off until you turn them on) | The phone itself looks at your photos and sorts them: people, pets, food, cars, buildings, beaches, documents, receipts, IDs and more. Also makes albums for trips, places and days, and "Picked for you" with photos that suit a collage. Each part has its own switch in Settings > Smart features, and everything it learned can be cleared. |
+| Smart features (off until you turn them on) | The phone itself looks at your photos and sorts them: people, pets, food, cars, buildings, beaches, documents, receipts, IDs and more. Also makes albums for trips, places and days, and "Picked for you" with photos that suit a collage. Each part has its own switch in Settings > Smart features, and everything it learned can be cleared. A big library goes on in the background, with a notification to pause or stop it. |
 | Search | Type what you remember: `red car`, `receipt last month`, `cat or dog`, `food -video`, `"total" 2024`. Finds things, words inside pictures, places, dates, colours and file types. Save a search as an album that fills itself. |
 | Photo map | A world map that works offline, with your photos on it and a heat map of where you take the most. |
 | Clean up | Finds similar shots, blurry photos and old screenshots, and suggests the best of each group to keep. |
@@ -56,6 +56,7 @@ app/src/main/java/com/zr/zr_gallery/
                             Reads the Flutter app's saved settings once on first start.
     AlbumSource.kt          Folders, custom albums and the smart albums as filters over the index
     Insights.kt, PhotoEyes.kt  The smart index: looks at each photo once, keeps the result in SQLite
+    ScanService.kt          Goes on in the background, with the notification
     SmartScanJob.kt         Carries on with the index while the phone charges
     Finder.kt               Runs searches over the index
     Backup.kt               Backup to and restore from a JSON file (same format as version 1)
@@ -139,6 +140,7 @@ Needs JDK 17 and the Android SDK (platform 35).
 
 Photos and videos (and, on Android 14+, partial "selected photos" access), music
 for the slideshow and video editor song picker (asked for when you pick a song), and biometrics
-for the vault. The photo map asks to read the place saved in your photos; it does
+for the vault. Notifications are
+asked for when the first long look through your photos starts. The photo map asks to read the place saved in your photos; it does
 not use the phone's own location. On Android 12 and older it uses the old storage permission
 instead. Android 10 or newer is needed.

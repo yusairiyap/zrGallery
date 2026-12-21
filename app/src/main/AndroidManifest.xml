@@ -16,6 +16,12 @@
         android:maxSdkVersion="32" />
     <!-- Vault: fingerprint or screen lock. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Looking through a big library: goes on after you leave the app, with a
+         notification to pause or stop it (asked when the first long look starts). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Use as" home or lock screen wallpaper. Granted at install, no prompt. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
@@ -51,6 +57,13 @@
             android:name=".data.SmartScanJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".data.ScanService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver
+            android:name=".data.ScanButtons"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode|layoutDirection|fontScale|locale"
