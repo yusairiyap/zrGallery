@@ -92,6 +92,15 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -192,6 +201,8 @@ private fun categories(s: AppSettings) = listOf(
         "${themeLabel(s.themeMode)} · ${sizeLabels[s.uiSize]} · ${backgroundLabel(s.appBackground)}"),
     Category("grid", "Grid and albums", Icons.Rounded.GridView, Color(0xFF2FB7A8),
         "${if (s.flatGrid) "Edge to edge" else "Rounded"} · ${if (s.masonry) "Masonry" else "Squares"}"),
+    Category("smart", "Smart features", Icons.Rounded.AutoAwesome, Color(0xFF6C8CFF),
+        if (s.smartOn) "On · works on this phone only" else "Off · search and albums by what's in a photo"),
     Category("videos", "Videos", Icons.Rounded.SmartDisplay, Color(0xFFFF7A59),
         if (s.videoSwipeCloses) "Swipe down to close" else "Swipe for volume"),
     Category("slideshow", "Slideshow", Icons.Rounded.Slideshow, Color(0xFFF2B33D),
@@ -336,6 +347,7 @@ private fun CategoryItems(id: String) {
     when (id) {
         "look" -> LookItems()
         "grid" -> GridItems()
+        "smart" -> SmartItems()
         "videos" -> VideoItems()
         "slideshow" -> SlideshowItems()
         "stickers" -> StickerItems()
@@ -848,21 +860,8 @@ private fun SlideshowItems() {
 }
 
 private suspend fun pickMusic(overlays: Overlays) {
-    val s = app.settings
-    val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-    if (!ActivityBridge.requestPermission(perm)) {
-        overlays.toast("Allow music access to pick a song")
-        return
-    }
-    val songs = app.repo.audio()
-    val picked = overlays.sheet<Pair<Long, String>> { done ->
-        SheetPanel {
-            SheetTitle("Slideshow music")
-            if (songs.isEmpty()) Text("No music found on this phone", color = Ink.muted, modifier = Modifier.padding(24.dp))
-            for (song in songs) SheetRow(Icons.Rounded.MusicNote, song.second) { done(song) }
-        }
-    } ?: return
-    s.setMusic(picked.first.toString(), picked.second)
+    val picked = com.zr.zr_gallery.ui.common.pickSong(overlays, "Slideshow music") ?: return
+    app.settings.setMusic(picked.first.toString(), picked.second)
 }
 
 // Backup, privacy, about --------------------------------------------------------------------------
@@ -979,10 +978,46 @@ private fun PrivacyItems() {
 }
 
 @Composable
+private fun SmartItems() {
+    val s = app.settings
+    val overlays = LocalOverlays.current
+    val scope = rememberCoroutineScope()
+    val index = com.zr.zr_gallery.ui.common.rememberSmart()
+    SwitchRow(Icons.Rounded.AutoAwesome, "Look at my photos", "Sorts photos and videos by what is in them, so you can search and get smart albums", s.smartOn, s::setSmartOn)
+    com.zr.zr_gallery.ui.smart.ScanLine(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    if (s.smartHold == "stopped" && (s.smartOn || s.smartPlace)) SettingRow(
+        Icons.Rounded.PlayArrow, "Carry on looking", "Stopped. New photos are not sorted until you start it again.", onClick = { s.changeSmartHold("") },
+    )
+    if (s.smartOn) {
+        SwitchRow(Icons.Rounded.TextFields, "Read words in photos", "Finds documents, receipts and IDs, and lets you search for text", s.smartText, s::setSmartText)
+        SwitchRow(Icons.Rounded.Face, "Count faces", "For people, selfies and group photos. It never works out who somebody is.", s.smartFaces, s::setSmartFaces)
+        SwitchRow(Icons.Rounded.Brush, "Creative picks", "Chooses photos and videos that suit collages and frames", s.creativePicks, s::setCreativePicks)
+        SwitchRow(Icons.Rounded.BatteryChargingFull, "Only while charging", "Slower to finish, but never uses your battery", s.smartCharging, s::setSmartCharging)
+    }
+    SwitchRow(Icons.Rounded.Place, "Photo places", "Reads where photos were taken, for the map, trips and places", s.smartPlace) { on ->
+        if (!on) s.setSmartPlace(false) else scope.launch {
+            if (!app.insights.turnOnPlaces()) overlays.toast("Allow photo locations in Android's app settings first")
+        }
+    }
+    SwitchRow(Icons.Rounded.EventNote, "Automatic albums", "Trips, big days and places, made from dates and locations", s.autoAlbums, s::setAutoAlbums)
+    if (s.hiddenAuto.isNotEmpty()) SettingRow(Icons.Rounded.Visibility, "Show hidden smart albums", "${s.hiddenAuto.size} hidden", onClick = { s.showAllAuto() })
+    if (index.insights.isNotEmpty()) SettingRow(Icons.Rounded.DeleteSweep, "Forget what was found", "${index.insights.size} photos and videos looked at, using ${com.zr.zr_gallery.data.formatSize(app.insights.size())}", onClick = {
+        scope.launch {
+            if (overlays.confirm("Forget what was found?", "Your photos stay. Smart features start again from the beginning, or stay empty if they are off.", "Forget")) {
+                app.insights.clear()
+                app.insights.settingsChanged()
+            }
+        }
+    })
+    SettingRow(Icons.Rounded.Shield, "Everything stays on this phone", "No photo, word or place is uploaded. Google Play services may download the reading tools once.")
+}
+
+@Composable
 private fun AboutItems() {
     SettingRow(Icons.Rounded.PhotoLibrary, "zrGallery", "Version $version")
     if (BuildConfig.BUILD_NUMBER > 0) {
         SettingRow(Icons.Rounded.BuildCircle, "Build", "GitHub Actions run #${BuildConfig.BUILD_NUMBER} · ${BuildConfig.GIT_SHA}")
     }
+    SettingRow(Icons.Rounded.Public, "Map data", "Town names from GeoNames (geonames.org), CC BY 4.0. Coastlines and borders from Natural Earth.")
     SettingRow(Icons.Rounded.Shield, "Your photos stay on your phone", "Nothing is uploaded anywhere")
 }

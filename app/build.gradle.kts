@@ -53,6 +53,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Phones and tablets are all ARM; leaving out the PC versions of the
+            // ML Kit library halves the download. Debug builds keep them for emulators.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -138,6 +141,12 @@ dependencies {
     // Play services ML Kit, model fetched by Play services, nothing uploaded).
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("com.google.android.gms:play-services-base:18.5.0")
+
+    // Smart search and albums, all on the phone. Labels ("car", "food") are
+    // built into the app; the text and face models come through Play services.
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

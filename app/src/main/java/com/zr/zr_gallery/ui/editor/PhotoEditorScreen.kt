@@ -70,6 +70,11 @@ import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.AutoFixNormal
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Texture
+import androidx.compose.material.icons.rounded.Dehaze
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,7 +120,11 @@ import com.zr.zr_gallery.model.Crop
 import com.zr.zr_gallery.model.EditDoc
 import com.zr.zr_gallery.model.EditMath
 import com.zr.zr_gallery.model.Fill
+import com.zr.zr_gallery.model.Focus
 import com.zr.zr_gallery.model.Geometry
+import com.zr.zr_gallery.model.Heal
+import com.zr.zr_gallery.model.Homography
+import com.zr.zr_gallery.model.Mask
 import com.zr.zr_gallery.model.Stroke as PenStroke
 import com.zr.zr_gallery.model.TextItem
 import com.zr.zr_gallery.model.Tone
@@ -124,6 +133,7 @@ import com.zr.zr_gallery.model.filterPresets
 import com.zr.zr_gallery.ui.common.app
 import com.zr.zr_gallery.ui.glass.LocalOverlays
 import com.zr.zr_gallery.ui.nav.LocalNav
+import com.zr.zr_gallery.ui.sticker.Segmenter
 import com.zr.zr_gallery.ui.theme.Ink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -164,6 +174,10 @@ class EditHistory(start: EditDoc) {
 private val photoTools = listOf(
     ToolDef("tune", "Tune", Icons.Rounded.Tune),
     ToolDef("filters", "Looks", Icons.Rounded.AutoAwesome),
+    ToolDef("erase", "Erase", Icons.Rounded.AutoFixNormal),
+    ToolDef("focus", "Focus", Icons.Rounded.CenterFocusStrong),
+    ToolDef("curves", "Curves", Icons.Rounded.ShowChart),
+    ToolDef("mixer", "Colours", Icons.Rounded.Palette),
     ToolDef("crop", "Crop", Icons.Rounded.Crop),
     ToolDef("perspective", "Perspective", Icons.Rounded.Transform),
     ToolDef("draw", "Draw", Icons.Rounded.Brush),
@@ -176,8 +190,9 @@ private val aspects = listOf(
 )
 
 /**
- * The photo editor: Tune, Looks, Crop, Perspective (Tilt, Rotate, Scale,
- * Free, Automatic and Fill, like Snapseed), Draw and Text. Saves as a copy
+ * The photo editor: Tune, Looks, Erase, Focus, Curves, Colours, Crop,
+ * Perspective (Tilt, Rotate, Scale, Free, Automatic and Fill, like
+ * Snapseed), Draw and Text. Saves as a copy
  * unless you choose to replace the original.
  */
 @Composable
@@ -212,6 +227,12 @@ fun PhotoEditorScreen(item: MediaItem) {
     var selectedText by remember { mutableStateOf<Long?>(null) }
     var filterThumbs by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
     var box by remember { mutableStateOf(IntSize.Zero) }
+    var spread by remember { mutableStateOf<FloatArray?>(null) }
+    var subject by remember { mutableStateOf<Mask?>(null) }
+    var erasing by remember { mutableStateOf(false) }
+    var eraseSize by remember { mutableStateOf(0.03f) }
+    // The erase stroke under the finger, in canvas pixels.
+    var draft by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
     fun edit(d: EditDoc) { live = d }
     fun done() { live?.let { history.commit(it) }; live = null }
@@ -225,6 +246,7 @@ fun PhotoEditorScreen(item: MediaItem) {
             b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
             proxy = b
             proxyPx = px
+            spread = withContext(Dispatchers.Default) { histogram(px) }
             busy = null
         } catch (_: Exception) {
             failed = true
@@ -234,24 +256,60 @@ fun PhotoEditorScreen(item: MediaItem) {
         }
     }
 
-    // Redraw the colours in the background whenever the tone changes.
+    // Redraw the photo in the background whenever something that changes its pixels does.
     LaunchedEffect(proxy) {
         val b = proxy ?: return@LaunchedEffect
-        val px0 = proxyPx ?: return@LaunchedEffect
         val buffers = arrayOf(b.copy(Bitmap.Config.ARGB_8888, true), b.copy(Bitmap.Config.ARGB_8888, true))
         var next = 0
-        snapshotFlow { (live ?: history.doc).tone }.distinctUntilChanged().collectLatest { t ->
+        // The photo with things erased, kept so other changes don't erase them again.
+        var clean = b
+        var cleaned = emptyList<Heal>()
+        snapshotFlow { val d = live ?: history.doc; Work(d.heals, d.tone, d.focus, subject) }.distinctUntilChanged().collectLatest { w ->
             val target = buffers[next]
+            if (w.heals != cleaned) {
+                erasing = true
+                try {
+                    withContext(Dispatchers.Default) {
+                        val more = cleaned.isNotEmpty() && w.heals.size > cleaned.size && w.heals.subList(0, cleaned.size) == cleaned
+                        val from = if (more) clean else b
+                        val fresh = if (w.heals.isEmpty()) b else from.copy(Bitmap.Config.ARGB_8888, true)
+                        if (w.heals.isNotEmpty()) EditRender.heal(fresh, if (more) w.heals.drop(cleaned.size) else w.heals)
+                        if (clean !== b) clean.recycle()
+                        clean = fresh
+                        cleaned = w.heals
+                    }
+                } finally {
+                    erasing = false
+                }
+            }
             val seed = withContext(Dispatchers.Default) {
-                val px = px0.copyOf()
-                ColorMath.apply(px, b.width, b.height, t)
-                target.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+                android.graphics.Canvas(target).drawBitmap(clean, 0f, 0f, android.graphics.Paint().apply { blendMode = android.graphics.BlendMode.SRC })
+                EditRender.develop(target, w.tone, w.focus, w.subject)
                 EditRender.blurSeed(target)
             }
             toned = target
             blur = seed
             next = 1 - next
             tonedVersion++
+        }
+    }
+
+    /** Has the phone find the main subject once, then uses it for the Focus tool. */
+    fun focusSubject() {
+        val b = proxy ?: return
+        if (subject != null) { set(history.doc.copy(focus = history.doc.focus.copy(shape = "subject"))); return }
+        scope.launch {
+            busy = "Finding the subject…"
+            val found = try {
+                val k = min(1f, 1024f / max(b.width, b.height))
+                val small = withContext(Dispatchers.Default) { Bitmap.createScaledBitmap(b, max(1, (b.width * k).roundToInt()), max(1, (b.height * k).roundToInt()), true) }
+                Segmenter.foreground(ctx, small) { busy = it }?.let { Mask(small.width, small.height, it) }
+            } finally {
+                busy = null
+            }
+            if (found == null) overlays.toast("Could not find the subject on this phone. Circle and Line still work.")
+            else if (found.v.none { it > 0.5f }) overlays.toast("No clear subject in this photo. Try Circle or Line.")
+            else { subject = found; set(history.doc.copy(focus = history.doc.focus.copy(shape = "subject"))) }
         }
     }
 
@@ -286,7 +344,7 @@ fun PhotoEditorScreen(item: MediaItem) {
             busy = "Saving…"
             try {
                 val fmt = photoFormatFor(item)
-                val out = EditRender.export(ctx, item.uri, history.doc)
+                val out = EditRender.export(ctx, item.uri, history.doc, subject)
                 val file = encodePhoto(ctx, item, out, fmt)
                 out.recycle()
                 val ok = when (choice) {
@@ -350,6 +408,10 @@ fun PhotoEditorScreen(item: MediaItem) {
     val vmap = if (comparing && b != null) ViewMap(b.width.toFloat(), b.height.toFloat(), Crop(), box.width.toFloat(), box.height.toFloat(), pad)
     else ViewMap(cw, ch, if (framing) Crop() else effCrop, box.width.toFloat(), box.height.toFloat(), pad)
 
+    // From the canvas back to the photo as shot, where Erase and Focus keep their places.
+    val toSource = if (b == null) null else Homography.invert(EditMath.full(g, b.width.toFloat(), b.height.toFloat()))
+    val sourceNow by rememberUpdatedState(toSource)
+
     val docNow by rememberUpdatedState(doc)
     val mapNow by rememberUpdatedState(vmap)
 
@@ -364,15 +426,15 @@ fun PhotoEditorScreen(item: MediaItem) {
         onBack = { scope.launch { if (history.doc.isUnchanged || overlays.confirm("Leave without saving?", "Your changes to this photo will be lost.", "Leave")) nav.pop() } },
         onCompare = { comparing = it },
         onSave = { save() },
-        canSave = proxy != null && !history.doc.isUnchanged && busy == null,
-        busy = busy,
+        canSave = proxy != null && !history.doc.isUnchanged && busy == null && !erasing,
+        busy = busy ?: if (erasing) "Erasing…" else null,
         tools = photoTools,
         tool = tool,
         onTool = { tool = it; if (it != "text") selectedText = null },
         preview = {
             Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).onSizeChanged { box = it }
-                    .pointerInput(tool, perspMode, tuneKey, penColor, penSize, penAlpha, highlighter, proxy) {
+                    .pointerInput(tool, perspMode, tuneKey, penColor, penSize, penAlpha, highlighter, eraseSize, proxy) {
                         if (proxy == null) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown()
@@ -400,6 +462,15 @@ fun PhotoEditorScreen(item: MediaItem) {
                                 }
                             }
                             val pts = ArrayList<Float>()
+                            /** A spot of the preview as a part (0..1) of the photo as shot. */
+                            fun source(p: Offset): Offset? {
+                                val b0 = proxy ?: return null
+                                val inv = sourceNow ?: return null
+                                val c = m.toCanvas(p)
+                                val (x, y) = Homography.map(inv, c.x, c.y) ?: return null
+                                return Offset(x / b0.width, y / b0.height)
+                            }
+                            if (tool == "erase") draft = listOf(startCanvas)
                             if (tool == "draw") { pts += startCanvas.x / m.cw; pts += startCanvas.y / m.ch }
                             var total = Offset.Zero
                             var moved = false
@@ -422,6 +493,16 @@ fun PhotoEditorScreen(item: MediaItem) {
                                     e.changes.forEach { it.consume() }
                                     continue
                                 }
+                                if (pressed.size >= 2 && tool == "focus" && start.focus.shape != "none") {
+                                    multi = true
+                                    val z = e.calculateZoom(); val turn = e.calculateRotation()
+                                    val f = (live ?: start).focus
+                                    val mirrored = start.geometry.flipH != start.geometry.flipV
+                                    edit(start.copy(focus = f.copy(size = (f.size * z).coerceIn(0.03f, 0.6f), angle = f.angle + if (mirrored) -turn else turn)))
+                                    e.changes.forEach { it.consume() }
+                                    continue
+                                }
+                                if (pressed.size >= 2 && tool == "erase") { multi = true; draft = emptyList() }
                                 if (multi) continue
                                 val ch0 = pressed.first()
                                 val delta = ch0.positionChange()
@@ -468,6 +549,16 @@ fun PhotoEditorScreen(item: MediaItem) {
                                         val s = PenStroke(pts.toList(), penColor, penSize, penAlpha, highlighter)
                                         edit(start.copy(strokes = start.strokes + s))
                                     }
+                                    "erase" -> {
+                                        val p = m.toCanvas(ch0.position)
+                                        if ((p - draft.last()).getDistance() * m.s > 3f) draft = draft + p
+                                    }
+                                    "focus" -> if (start.focus.shape == "circle" || start.focus.shape == "line") {
+                                        val from = source(down.position); val to = source(ch0.position)
+                                        if (from != null && to != null) edit(start.copy(focus = start.focus.copy(
+                                            x = (start.focus.x + to.x - from.x).coerceIn(0f, 1f), y = (start.focus.y + to.y - from.y).coerceIn(0f, 1f),
+                                        )))
+                                    }
                                     "text" -> if (textId != null) {
                                         edit(start.copy(texts = start.texts.map {
                                             if (it.id != textId) it else it.copy(x = it.x + total.x / (m.s * m.cw), y = it.y + total.y / (m.s * m.ch))
@@ -475,7 +566,21 @@ fun PhotoEditorScreen(item: MediaItem) {
                                     }
                                 }
                             }
-                            if (tool == "draw" && !moved && !multi) {
+                            if (tool == "erase") {
+                                val b0 = proxy; val inv = sourceNow
+                                if (!multi && b0 != null && inv != null && draft.isNotEmpty()) {
+                                    val out = ArrayList<Float>()
+                                    for (p in draft) {
+                                        val (x, y) = Homography.map(inv, p.x, p.y) ?: continue
+                                        out += x / b0.width; out += y / b0.height
+                                    }
+                                    if (out.size >= 2) set(start.copy(heals = start.heals + Heal(out, eraseSize)))
+                                }
+                                draft = emptyList()
+                            } else if (tool == "focus" && !moved && !multi && (start.focus.shape == "circle" || start.focus.shape == "line")) {
+                                // A tap moves the focus there.
+                                source(down.position)?.let { set(start.copy(focus = start.focus.copy(x = it.x.coerceIn(0f, 1f), y = it.y.coerceIn(0f, 1f)))) }
+                            } else if (tool == "draw" && !moved && !multi) {
                                 // A tap leaves a dot.
                                 set(start.copy(strokes = start.strokes + PenStroke(pts.toList(), penColor, penSize, penAlpha, highlighter)))
                             } else done()
@@ -503,6 +608,42 @@ fun PhotoEditorScreen(item: MediaItem) {
                         nc.restore()
                     }
                     if (comparing) return@Canvas
+                    if (draft.isNotEmpty()) {
+                        val red = Color(0xFFFF5A5F).copy(alpha = 0.55f)
+                        val width = eraseSize * max(m.cw, m.ch) * m.s
+                        if (draft.size == 1) m.toView(draft[0].x, draft[0].y).let { drawCircle(red, width / 2, it) }
+                        else {
+                            val path = Path()
+                            draft.forEachIndexed { i, p -> val v = m.toView(p.x, p.y); if (i == 0) path.moveTo(v.x, v.y) else path.lineTo(v.x, v.y) }
+                            drawPath(path, red, style = Stroke(width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                        }
+                    }
+                    if (tool == "focus" && (doc.focus.shape == "circle" || doc.focus.shape == "line")) {
+                        val f = doc.focus
+                        val full = EditMath.full(g, src.width.toFloat(), src.height.toFloat())
+                        val long = max(src.width, src.height).toFloat()
+                        val fx = f.x * src.width; val fy = f.y * src.height
+                        fun view(x: Float, y: Float) = Homography.map(full, x, y)?.let { m.toView(it.first, it.second) }
+                        val dash = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f)))
+                        if (f.shape == "circle") {
+                            val path = Path()
+                            for (i in 0..48) {
+                                val a = i / 48f * 2f * Math.PI.toFloat()
+                                val v = view(fx + cos(a) * f.size * long, fy + sin(a) * f.size * long) ?: continue
+                                if (path.isEmpty) path.moveTo(v.x, v.y) else path.lineTo(v.x, v.y)
+                            }
+                            drawPath(path, Color.White.copy(alpha = 0.85f), style = dash)
+                        } else {
+                            val a = Math.toRadians(f.angle.toDouble())
+                            val dx = cos(a).toFloat() * long; val dy = sin(a).toFloat() * long
+                            for (side in listOf(-1f, 1f)) {
+                                val ox = -sin(a).toFloat() * f.size / 1.6f * long * side; val oy = cos(a).toFloat() * f.size / 1.6f * long * side
+                                val p0 = view(fx + ox - dx, fy + oy - dy); val p1 = view(fx + ox + dx, fy + oy + dy)
+                                if (p0 != null && p1 != null) drawLine(Color.White.copy(alpha = 0.85f), p0, p1, 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f)))
+                            }
+                        }
+                        view(fx, fy)?.let { drawCircle(Color.White, 5.dp.toPx(), it) }
+                    }
                     if (framing) {
                         // Shade what the crop leaves out.
                         val tl = m.toView(effCrop.l * cw, effCrop.t * ch)
@@ -581,7 +722,8 @@ fun PhotoEditorScreen(item: MediaItem) {
                     IconTile(Icons.Rounded.AutoFixHigh, "Auto", false) {
                         val px = proxyPx ?: return@IconTile
                         val auto = ColorMath.autoTone(px)
-                        set(doc.copy(tone = auto.copy(filter = doc.tone.filter, filterAmount = doc.tone.filterAmount, vignette = doc.tone.vignette, grain = doc.tone.grain, sharpen = doc.tone.sharpen)))
+                        set(doc.copy(tone = auto.copy(filter = doc.tone.filter, filterAmount = doc.tone.filterAmount, vignette = doc.tone.vignette, grain = doc.tone.grain, sharpen = doc.tone.sharpen,
+                            clarity = doc.tone.clarity, dehaze = doc.tone.dehaze, curve = doc.tone.curve, mixer = doc.tone.mixer)))
                     }
                     TileGap()
                     for (a in adjustments) {
@@ -630,6 +772,13 @@ fun PhotoEditorScreen(item: MediaItem) {
                     )
                 }
             }
+            "erase" -> ErasePanel(
+                doc.heals.size, eraseSize, { eraseSize = it },
+                onUndo = { set(doc.copy(heals = doc.heals.dropLast(1))) }, onClear = { set(doc.copy(heals = emptyList())) },
+            )
+            "focus" -> FocusPanel(doc.focus, { edit(doc.copy(focus = it)) }, { done() }, { set(doc.copy(focus = it)) }, onSubject = { focusSubject() })
+            "curves" -> CurvePanel(doc.tone, spread, { edit(doc.copy(tone = it)) }, { done() }, { set(doc.copy(tone = it)) })
+            "mixer" -> MixerPanel(doc.tone, { edit(doc.copy(tone = it)) }, { done() }, { set(doc.copy(tone = it)) })
             "crop" -> {
                 TileRow {
                     for ((label, a) in aspects) {
@@ -762,6 +911,9 @@ fun PhotoEditorScreen(item: MediaItem) {
     }
 }
 
+/** What the photo's pixels depend on; the rest is drawn on top. */
+private data class Work(val heals: List<Heal>, val tone: Tone, val focus: Focus, val subject: Mask?)
+
 /** The icon for each adjustment. */
 fun adjustIcon(key: String): ImageVector = when (key) {
     "exposure" -> Icons.Rounded.Exposure
@@ -777,6 +929,8 @@ fun adjustIcon(key: String): ImageVector = when (key) {
     "sharpen" -> Icons.Rounded.Details
     "vignette" -> Icons.Rounded.Vignette
     "grain" -> Icons.Rounded.Grain
+    "clarity" -> Icons.Rounded.Texture
+    "dehaze" -> Icons.Rounded.Dehaze
     else -> Icons.Rounded.Tune
 }
 

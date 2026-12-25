@@ -48,8 +48,10 @@ private val nameShadow = Shadow(Color(0xB3000000), Offset(0f, 1f), 6f)
 @Composable
 fun rememberItems(source: AlbumSource, lib: Library, includeHidden: Boolean = false): List<MediaItem> {
     val s = app.settings
+    // Smart albums also change while the phone looks through new photos.
+    val index = if (source.isSmart) rememberSmart() else null
     val custom = source.customId?.let { s.customAlbum(it)?.assetIds }
-    return remember(source.id, lib, s.hiddenAssets, s.itemSort, s.favorites, s.hiddenAlbums, s.listHiddenAlbums, s.collageFolderId, s.snapFolderId, custom, includeHidden) {
+    return remember(source.id, lib, s.hiddenAssets, s.itemSort, s.favorites, s.hiddenAlbums, s.listHiddenAlbums, s.collageFolderId, s.snapFolderId, custom, includeHidden, index, s.notIn) {
         source.items(lib, s, includeHidden)
     }
 }

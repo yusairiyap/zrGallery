@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.HideImage
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -254,6 +255,7 @@ fun AlbumsTab() {
                         if (!lib.loaded) "Loading…" else if (settings.showFolders) "${mine.size} albums · ${folders.size} folders" else "${mine.size} albums",
                         Modifier.holdToPeek(setPeek),
                     ) {
+                        GlassIconButton(androidx.compose.material.icons.Icons.Rounded.Search, "Search", { nav.push(Route.Search()) })
                         GlassIconButton(Icons.Rounded.Sort, "Sort", {
                             overlays.menu(sortAnchor.rect, albumSortEntries(settings) + MenuEntry.Divider + itemSortEntries(settings) + MenuEntry.Divider +
                                 MenuEntry.Item(Icons.Rounded.FolderOpen, "Show Folders group", checked = settings.showFolders) { settings.setShowFolders(!settings.showFolders) } +

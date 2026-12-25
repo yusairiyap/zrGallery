@@ -73,6 +73,21 @@ sealed class Route {
     /** The sticker library, from "Made in zrGallery". */
     data object Stickers : Route()
 
+    /** Search everything, starting with [query]. */
+    data class Search(val query: String = "") : Route()
+
+    /** The map of where photos were taken, opened at [focus] if given. */
+    data class PhotoMap(val focus: MediaItem? = null) : Route()
+
+    /** Similar shots, blurry photos and other things that only take up room. */
+    data object Cleanup : Route()
+
+    /** A plain grid of [items], like "More like this". */
+    data class Results(val title: String, val items: List<MediaItem>) : Route()
+
+    /** Makes an animated sticker or GIF from one video or GIF, or several photos. */
+    data class Animate(val items: List<MediaItem>) : Route()
+
     /** The photo or video editor for [item]. */
     data class Editor(val item: MediaItem) : Route()
 }

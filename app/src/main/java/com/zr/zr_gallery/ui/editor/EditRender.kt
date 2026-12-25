@@ -22,7 +22,13 @@ import com.zr.zr_gallery.model.Crop
 import com.zr.zr_gallery.model.EditDoc
 import com.zr.zr_gallery.model.EditMath
 import com.zr.zr_gallery.model.Fill
+import com.zr.zr_gallery.model.Focus
+import com.zr.zr_gallery.model.FocusMath
 import com.zr.zr_gallery.model.Geometry
+import com.zr.zr_gallery.model.Heal
+import com.zr.zr_gallery.model.Inpaint
+import com.zr.zr_gallery.model.LightMap
+import com.zr.zr_gallery.model.Mask
 import com.zr.zr_gallery.model.TextItem
 import com.zr.zr_gallery.model.Tone
 import com.zr.zr_gallery.model.effectiveVignette
@@ -63,31 +69,71 @@ object EditRender {
         return (max / 14).coerceIn(4_000_000L, 64_000_000L)
     }
 
-    /**
-     * Applies the colour work of [tone] to [bmp] in place, a band of rows
-     * at a time so big photos don't need a second full copy.
-     */
-    fun tone(bmp: Bitmap, tone: Tone) {
+    /** Goes through [bmp] a band of rows at a time, so big photos don't need a second full copy. */
+    private inline fun bands(bmp: Bitmap, work: (buf: IntArray, rows: Int, y0: Int, top: Int) -> Unit) {
         val w = bmp.width; val h = bmp.height
-        if (tone == Tone() ) return
         val band = 256
         var prev: IntArray? = null
         var y0 = 0
         while (y0 < h) {
             val y1 = minOf(h, y0 + band)
+            // One extra row above and below, for work that looks at neighbours.
             val top = if (y0 > 0) 1 else 0
             val bottom = if (y1 < h) 1 else 0
             val rows = (y1 - y0) + top + bottom
             val buf = IntArray(w * rows)
             if (top == 1) System.arraycopy(prev!!, 0, buf, 0, w)
             bmp.getPixels(buf, top * w, w, 0, y0, w, (y1 - y0) + bottom)
-            // The last real row, before it is changed, for the next band's sharpening.
+            // The last real row, before it is changed, for the next band.
             val last = IntArray(w)
             System.arraycopy(buf, (top + (y1 - y0) - 1) * w, last, 0, w)
-            ColorMath.apply(buf, w, rows, tone)
+            work(buf, rows, y0, top)
             bmp.setPixels(buf, top * w, w, 0, y0, w, y1 - y0)
             prev = last
             y0 = y1
+        }
+    }
+
+    /** The pixels of a smaller copy, [long] pixels on its longer side, halved step by step so nothing is skipped. */
+    private fun small(bmp: Bitmap, long: Int): Triple<IntArray, Int, Int> {
+        val k = minOf(1f, long.toFloat() / max(bmp.width, bmp.height))
+        val w = max(1, (bmp.width * k).roundToInt()); val h = max(1, (bmp.height * k).roundToInt())
+        var cur = bmp
+        while (cur.width >= w * 3 && cur.height >= h * 3) {
+            val next = Bitmap.createScaledBitmap(cur, cur.width / 2, cur.height / 2, true)
+            if (cur !== bmp) cur.recycle()
+            cur = next
+        }
+        val out = Bitmap.createScaledBitmap(cur, w, h, true)
+        val px = IntArray(w * h)
+        out.getPixels(px, 0, w, 0, 0, w, h)
+        if (cur !== bmp && cur !== out) cur.recycle()
+        if (out !== bmp) out.recycle()
+        return Triple(px, w, h)
+    }
+
+    /** Rubs out [heals] from [bmp] in place, oldest first. */
+    fun heal(bmp: Bitmap, heals: List<Heal>) {
+        for (s in heals) {
+            val (x0, y0, x1, y1) = Inpaint.region(s, bmp.width, bmp.height) ?: continue
+            val w = x1 - x0; val h = y1 - y0
+            val px = IntArray(w * h)
+            bmp.getPixels(px, 0, w, x0, y0, w, h)
+            Inpaint.healRegion(px, w, h, x0, y0, bmp.width, bmp.height, s)
+            bmp.setPixels(px, 0, w, x0, y0, w, h)
+        }
+    }
+
+    /** Applies the colour work of [tone] and then [focus] to [bmp] in place. [subject] is what the phone found, if asked. */
+    fun develop(bmp: Bitmap, tone: Tone, focus: Focus, subject: Mask?) {
+        val w = bmp.width; val h = bmp.height
+        if (tone != Tone()) {
+            val light = if (tone.clarity != 0f) small(bmp, 300).let { (px, sw, sh) -> LightMap.of(px, sw, sh) } else null
+            bands(bmp) { buf, rows, y0, top -> ColorMath.apply(buf, w, rows, tone, light, y0 - top, h) }
+        }
+        if (focus.isOn && (focus.shape != "subject" || subject != null)) {
+            val blurred = if (focus.effect == "blur") small(bmp, 500).let { (px, sw, sh) -> FocusMath.blur(px, sw, sh, focus, subject) } else null
+            bands(bmp) { buf, rows, y0, top -> FocusMath.apply(buf, w, rows, y0 - top, h, focus, subject, blurred) }
         }
     }
 
@@ -275,9 +321,10 @@ object EditRender {
     }
 
     /** The saved picture: the full-size photo with every change, cropped. */
-    suspend fun export(ctx: Context, uri: Uri, doc: EditDoc): Bitmap = withContext(Dispatchers.Default) {
+    suspend fun export(ctx: Context, uri: Uri, doc: EditDoc, subject: Mask? = null): Bitmap = withContext(Dispatchers.Default) {
         val src = decode(ctx, uri, maxArea = saveArea())
-        tone(src, doc.tone)
+        heal(src, doc.heals)
+        develop(src, doc.tone, doc.focus, subject)
         val blur = if (doc.geometry.fill == Fill.Blur) blurSeed(src) else null
         val g = doc.geometry
         val (cwI, chI) = g.canvasSize(src.width, src.height)

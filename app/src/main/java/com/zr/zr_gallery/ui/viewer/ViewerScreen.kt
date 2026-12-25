@@ -57,6 +57,10 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -261,8 +265,27 @@ fun ViewerScreen(route: Route.Viewer) {
                                 overlays.toast(if (added == 0) "Already in $name" else "Added to $name")
                             }
                         })
-                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Create…", if (current.isVideo) "Collage" else "Collage or sticker") {
+                        add(MenuEntry.Item(Icons.Rounded.DashboardCustomize, "Create…", if (current.isVideo) "Collage, animated sticker or GIF" else "Collage or sticker") {
                             com.zr.zr_gallery.ui.sticker.createFrom(listOf(current), scope, overlays, nav)
+                        })
+                        // Items in the vault are never looked at, so there is nothing to compare or show.
+                        val known = if (route.inVault) null else app.insights.index.value.insights[current.key]
+                        if (!current.isVideo) add(MenuEntry.Item(Icons.Rounded.TextFields, "Copy text", "Reads the words in this photo") {
+                            scope.launch { overlays.sheet<Unit> { done -> TextSheet(current) { done(Unit) } } }
+                        })
+                        if (known != null && known.labels.isNotEmpty()) add(MenuEntry.Item(Icons.Rounded.ImageSearch, "More like this") {
+                            val item = current
+                            scope.launch {
+                                val alike = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    com.zr.zr_gallery.data.Finder.like(item, app.repo.library.value, app.insights.index.value, settings)
+                                }
+                                if (alike.isEmpty()) overlays.toast("Nothing similar found") else nav.push(Route.Results("More like this", alike))
+                            }
+                        })
+                        if (known != null && known.hasPlace) add(MenuEntry.Item(Icons.Rounded.Place, "Show on map") { nav.push(Route.PhotoMap(current)) })
+                        if (source?.isGuess == true && !route.inVault) add(MenuEntry.Item(Icons.Rounded.RemoveCircleOutline, "Not in this album", source.name) {
+                            settings.setNotIn(source.id, listOf(current.key), true)
+                            drop()
                         })
                         add(MenuEntry.Divider)
                         val folderId = if (source?.isFolder == true) source.id else null
